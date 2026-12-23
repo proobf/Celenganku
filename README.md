@@ -100,7 +100,7 @@ Store** — untuk Play Store perlu kunci rilis sendiri dan AAB.
 Celenganku di GitHub ini khusus untuk pengguna Indonesia: tampilannya
 Bahasa Indonesia dan nominalnya Rupiah (Rp).
 
-## Kunci aplikasi (jeda seperti WhatsApp)
+## Kunci aplikasi
 
 PIN 4–8 angka + sidik jari sekali sentuh (PIN cadangan). Di menu
 **Privasi** ada **Jeda kunci**: *Sampai layar dimatikan* (default),
