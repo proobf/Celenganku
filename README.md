@@ -29,7 +29,9 @@ muncul di aplikasi dan saldo ikut berubah.
 ## Kenapa Celenganku?
 
 - **Ringan beneran** — APK ~210 KB, native Java, tanpa library berat,
-  animasi seperlunya dan menghormati reduced motion.
+  animasi pembuka logo koin Rp zoom, goyang/getar, koin uang keluar
+  menyebar lalu fade ke background tema pengguna, sekitar 1,2 detik
+  (ketuk untuk melewati, reduced motion hanya fade kecil).
 - **Offline-first** — catat transaksi dan tabungan kapan pun, bahkan
   tanpa sinyal. Perubahan dikirim menyusul saat online lagi.
 - **Sinkron online opsional** — daftar akun sendiri, data tiap pengguna
@@ -166,12 +168,14 @@ setelah dialog QR ditutup. Screenshot QR itu rahasia seperti
 password, jangan kirim ke orang lain. Token yang tersalin di
 clipboard juga tetap rahasia.
 
-### Backend sendiri (self-host) & hapus akun online
+### Backend sendiri (self-host) & hapus akun
 
-- **Belum ada hapus akun online dari aplikasi.** Untuk meminta data
-  online dihapus, hubungi pengelola backend bawaan aplikasi ini.
-  Menghapus data di menu Privasi hanya menghapus data di HP ini, bukan
-  data online.
+- **Hapus akun tinggal pencet.** Di menu Login & sinkron online ada
+  tombol merah **Hapus akun**. Pencet, baca peringatan, masukkan
+  password sekali, lalu pencet **Hapus permanen** (atau **Batal**).
+  Akun dan semua data online terhapus permanen dari server tanpa
+  perlu minta pengelola; data di HP tetap ada. Menghapus data di
+  menu Privasi hanya menghapus data di HP ini.
 - Mau backend sendiri? Build ulang dari kode sumber ini, ganti URL +
   publishable key di
   `app/src/main/java/id/abin/celenganku/SyncConfig.java` ke project
@@ -194,8 +198,11 @@ clipboard juga tetap rahasia.
   dihapus dengan menahannya (ada petunjuknya di form). Hapus transaksi:
   tahan lalu geser ke kiri melewati ambang =
   konfirmasi yakin hapus (batal baris kembali, yakin hapus +
-  bilah **Urungkan**); tahan/TalkBack = dialog konfirmasi juga. Titik Catatan transaksi/Tabungan bisa diseret
-  untuk berpindah halaman.
+  bilah **Urungkan**); tahan/TalkBack = dialog konfirmasi juga. Indikator warna Catatan transaksi/Tabungan bisa
+  ditahan lalu digeser mengikuti jari ke kanan/kiri, lempar cepat
+  untuk pindah, lepas di tengah akan menempel ke sisi terdekat; tap
+  tetap bisa. Login tergantung pengguna dan tidak wajib: tanpa login
+  semua fitur lokal jalan penuh, login hanya untuk sinkron online.
 - Tabungan target banyak item: nama, harga target, setor, tarik,
   progress, edit/hapus per item, foto barang opsional. Setor/tarik
   terikat ke transaksinya; hapus target bisa mengembalikan uang

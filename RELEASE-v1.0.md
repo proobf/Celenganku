@@ -26,7 +26,7 @@ Update versi berikutnya cukup install menimpa versi lama tanpa uninstall — dat
 ## Privasi & catatan jujur
 - Tanpa login, tidak ada data yang dikirim ke mana pun; data lokal terenkripsi AES-256 di HP.
 - Kalau login, yang disinkronkan hanya akun, transaksi, tabungan (tanpa foto), dan kategori kustom. PIN, sidik jari, foto tabungan, tema/font tetap lokal.
-- Backend online bawaan adalah project Supabase Free bersama; belum ada hapus akun online dari aplikasi. Bisa self-host dari kode sumber dengan mengganti SyncConfig.
+- Backend online bawaan adalah project Supabase Free bersama. Hapus akun tinggal pencet tombol merah Hapus akun di menu Login & sinkron online, masukkan password sekali, lalu Hapus permanen atau Batal; data di HP tetap ada. Bisa backend sendiri dari kode sumber dengan mengganti SyncConfig.
 - Khusus dialog QR, screenshot diizinkan agar QR bisa dikirim ke Muse kamu sendiri; layar saldo/akun online lain tetap dilindungi FLAG_SECURE.
 - Belum rilis di Play Store; APK ini sideload dan ditandatangani kunci debug.
 

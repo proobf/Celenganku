@@ -217,3 +217,25 @@ revoke all on function public.assistant_get_state_h() from public;
 revoke all on function public.assistant_set_state_h(jsonb, bigint) from public;
 grant execute on function public.assistant_get_state_h() to anon, authenticated;
 grant execute on function public.assistant_set_state_h(jsonb, bigint) to anon, authenticated;
+
+-- Hapus akun tinggal pencet dari aplikasi (2026-12-23): RPC tanpa
+-- parameter, hanya bisa menghapus akun pemanggil sendiri karena
+-- targetnya auth.uid() dari JWT terverifikasi, bukan id kiriman
+-- klien. Baris state dan token asisten ikut terhapus cascade.
+-- Aplikasi memastikan password dulu lewat login ulang sebelum RPC.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if (select auth.uid()) is null then
+        raise exception 'belum login' using errcode = '28000';
+    end if;
+    delete from auth.users where id = (select auth.uid());
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

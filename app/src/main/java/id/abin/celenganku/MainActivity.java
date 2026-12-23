@@ -225,8 +225,27 @@ public class MainActivity extends Activity {
     View pageIndicatorView;
     int pageTabWidth = 0;
     final ArrayList<View> pageDotViews = new ArrayList<>();
+    final ArrayList<TextView> pageTabViews = new ArrayList<>();
     float pageDragDownX = 0f, pageDragDownY = 0f, pageDragProgress = 0f;
+    float pageDragStartPos = 0f, pageDragPos = 0f;
+    float pageDragLastX = 0f, pageDragVelocity = 0f;
+    long pageDragLastTime = 0;
     boolean pageDragging = false;
+    android.animation.ValueAnimator pageSnapAnimator;
+    float pageVisualPos = 0f;
+    int pageSnapTarget = 0;
+    int pageDragPointerId = -1;
+    android.view.VelocityTracker pageVelocityTracker;
+    long pageLastMoveEventTime = -1;
+    // Animasi pembuka logo: cold start saja, ketuk untuk melewati.
+    boolean introActive = false, introFinishing = false;
+    boolean introDeferredBiometric = false, introDeferredSync = false;
+    boolean introUiRevealed = false;
+    FrameLayout introOverlay;
+    android.animation.ValueAnimator introAnimator;
+    final ArrayList<View> introUnderlyingViews = new ArrayList<>();
+    final ArrayList<int[]> introUnderlyingState = new ArrayList<>();
+    boolean deletingAccount = false;
     // ---------- status sinkron online (offline-first) ----------
     volatile JSONObject session;           // {access_token,refresh_token,expires_at,user_id,email}
     volatile String syncUserId = "";       // akun pemilik data lokal terakhir
@@ -630,6 +649,7 @@ public class MainActivity extends Activity {
 
     CancellationSignal biometricSignal;
     void promptBiometric(final Runnable onSuccess) {
+        if (introActive) { introDeferredBiometric = true; return; }
         if (biometricPromptShowing || Build.VERSION.SDK_INT < 28) return;
         biometricPromptShowing = true;
         try {
@@ -1571,8 +1591,401 @@ public class MainActivity extends Activity {
         unlocked = !pinEnabled();
         leftAtElapsed = 0;
         screenOffSinceLeft = false;
-        if (unlocked) { build(); requestSync("buka", false); }
+        if (unlocked) {
+            build();
+            if (savedInstanceState == null) introDeferredSync = true;
+            else requestSync("buka", false);
+        }
         else buildLock();
+        if (savedInstanceState == null) showIntroLogo();
+    }
+
+
+    /**
+     * Animasi pembuka logo (disetujui Abin dari video pratinjau):
+     * logo koin Rp zoom overshoot -> goyang/getar makin kuat ->
+     * koin uang keluar menyebar -> fade ke background tema pengguna
+     * dan UI. Tanpa tulisan. Total 1.200ms, ketuk untuk melewati,
+     * sentuhan tidak tembus. Reduced motion: fade kecil 420ms saja.
+     * Hanya cold start; sidik jari/sinkron ditunda sampai selesai.
+     */
+    void showIntroLogo() {
+        if (root == null || introActive) return;
+        applyPalette();
+        introActive = true;
+        introFinishing = false;
+        introUiRevealed = false;
+        introUnderlyingViews.clear();
+        introUnderlyingState.clear();
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            introUnderlyingViews.add(child);
+            introUnderlyingState.add(new int[]{
+                    child.getImportantForAccessibility(),
+                    child instanceof ViewGroup
+                        ? ((ViewGroup) child).getDescendantFocusability()
+                        : ViewGroup.FOCUS_AFTER_DESCENDANTS});
+            child.setAlpha(0f);
+            if (!reducedMotion()) child.setTranslationY(dp(14));
+            // UI bawah (bottom nav/FAB) disembunyikan dari TalkBack
+            // dan fokus selama intro berjalan.
+            child.setImportantForAccessibility(
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            if (child instanceof ViewGroup)
+                ((ViewGroup) child).setDescendantFocusability(
+                        ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+        final FrameLayout overlay = new FrameLayout(this);
+        introOverlay = overlay;
+        overlay.setBackgroundColor(BG); // background tema pengguna
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+        overlay.setFocusableInTouchMode(true);
+        overlay.setElevation(dp(24)); // di atas bottom nav/FAB
+        overlay.setContentDescription(
+                t("Animasi pembuka Celenganku. Ketuk untuk melewati."));
+        overlay.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        final IntroLogoView stage = new IntroLogoView(reducedMotion());
+        stage.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        overlay.addView(stage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay.setOnClickListener(v -> skipIntro());
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay.bringToFront();
+        overlay.requestFocus();
+        final long total = reducedMotion() ? 420L : 1200L;
+        android.animation.ValueAnimator anim =
+                android.animation.ValueAnimator.ofFloat(0f, (float) total);
+        introAnimator = anim;
+        anim.setDuration(total);
+        anim.setInterpolator(new android.view.animation.LinearInterpolator());
+        anim.addUpdateListener(a -> {
+            float elapsed = (Float) a.getAnimatedValue();
+            stage.setElapsed(elapsed);
+            float fadeStart = reducedMotion() ? 280f : 1020f;
+            if (elapsed >= fadeStart) {
+                float p = Math.min(1f, (elapsed - fadeStart)
+                        / Math.max(1f, total - fadeStart));
+                overlay.setAlpha(1f - p);
+                revealIntroUi(reducedMotion() ? 140L : 180L);
+            }
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                if (!introFinishing) finishIntro();
+            }
+        });
+        anim.start();
+    }
+
+    void revealIntroUi(long durationMs) {
+        if (introUiRevealed) return;
+        introUiRevealed = true;
+        for (View child : introUnderlyingViews) {
+            child.animate().cancel();
+            child.animate().alpha(1f).translationY(0f)
+                    .setDuration(durationMs).setInterpolator(EASE_OUT).start();
+        }
+    }
+
+    void skipIntro() {
+        if (!introActive || introFinishing) return;
+        introFinishing = true;
+        if (introAnimator != null) introAnimator.cancel();
+        revealIntroUi(reducedMotion() ? 120L : 160L);
+        if (introOverlay != null) {
+            introOverlay.animate().cancel();
+            introOverlay.animate().alpha(0f)
+                    .setDuration(reducedMotion() ? 120L : 160L)
+                    .setInterpolator(EASE_OUT)
+                    .withEndAction(this::finishIntro).start();
+        } else finishIntro();
+    }
+
+    /** Selesaikan intro sekali saja, pulihkan UI, jalankan tertunda. */
+    void finishIntro() {
+        if (!introActive && introOverlay == null) return;
+        introActive = false;
+        introFinishing = false;
+        if (introAnimator != null) {
+            introAnimator.removeAllUpdateListeners();
+            introAnimator.removeAllListeners();
+            introAnimator = null;
+        }
+        if (introOverlay != null) {
+            introOverlay.animate().cancel();
+            ViewGroup parent = (ViewGroup) introOverlay.getParent();
+            if (parent != null) parent.removeView(introOverlay);
+            introOverlay = null;
+        }
+        for (int i = 0; i < introUnderlyingViews.size(); i++) {
+            View child = introUnderlyingViews.get(i);
+            int[] state = i < introUnderlyingState.size()
+                    ? introUnderlyingState.get(i) : null;
+            child.animate().cancel();
+            child.setAlpha(1f);
+            child.setTranslationY(0f);
+            child.setImportantForAccessibility(state == null
+                    ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : state[0]);
+            if (child instanceof ViewGroup)
+                ((ViewGroup) child).setDescendantFocusability(state == null
+                        ? ViewGroup.FOCUS_AFTER_DESCENDANTS : state[1]);
+        }
+        introUnderlyingViews.clear();
+        introUnderlyingState.clear();
+        introUiRevealed = false;
+        boolean doBiometric = introDeferredBiometric;
+        boolean doSync = introDeferredSync;
+        introDeferredBiometric = false;
+        introDeferredSync = false;
+        if (isFinishing() || isDestroyed()) return;
+        if (doBiometric && lockScreenShowing
+                && biometricEnabled() && canUseBiometric())
+            promptBiometric(this::unlockSuccess);
+        else if (doSync && unlocked && !lockScreenShowing)
+            requestSync("buka", false);
+    }
+
+    /** Rotasi/ganti tema di tengah intro: tutup tanpa memutar ulang. */
+    void cancelIntroForRebuild() {
+        if (!introActive) return;
+        introFinishing = true;
+        if (introAnimator != null) introAnimator.cancel();
+        finishIntro();
+    }
+
+    /**
+     * Panggung animasi pembuka: satu View Canvas, tanpa aset gambar,
+     * partikel tetap (30 koin, 14 bintang) supaya ringan di HP lama.
+     */
+    class IntroLogoView extends View {
+        final boolean reduced;
+        float elapsed = 0f;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path path = new Path();
+        final float[] coinJitterX = new float[30];
+        final float[] coinJitterY = new float[30];
+        final float[] coinDelay = new float[30];
+        final float[] coinSpin = new float[30];
+
+        IntroLogoView(boolean reducedMotion) {
+            super(MainActivity.this);
+            reduced = reducedMotion;
+            textPaint.setTypeface(Typeface.create(
+                    "sans-serif-medium", Typeface.BOLD));
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            for (int i = 0; i < 30; i++) {
+                coinJitterX[i] = ((i * 37) % 11 - 5) / 5f;
+                coinJitterY[i] = ((i * 53) % 11 - 5) / 5f;
+                coinDelay[i] = (i % 6) * 12f;
+                coinSpin[i] = ((i * 29) % 9 - 4) * 14f;
+            }
+        }
+
+        void setElapsed(float ms) { elapsed = ms; invalidate(); }
+        float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
+        float lerp(float a, float b, float p) { return a + (b - a) * p; }
+        float easeOut(float p) {
+            p = clamp01(p);
+            return 1f - (1f - p) * (1f - p) * (1f - p);
+        }
+        float easeInOut(float p) {
+            p = clamp01(p);
+            return p < 0.5f ? 2f * p * p
+                    : 1f - (float) Math.pow(-2f * p + 2f, 2) / 2f;
+        }
+        float easeOutBack(float p) {
+            p = clamp01(p);
+            float c = 1.9f, q = p - 1f;
+            return 1f + (c + 1f) * q * q * q + c * q * q;
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            super.onDraw(cv);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f, cy = h * 0.44f;
+            float u = Math.min(dp(84), w * 0.24f);
+            if (reduced) {
+                float alpha = elapsed < 120f ? easeOut(elapsed / 120f)
+                        : elapsed > 280f
+                            ? 1f - clamp01((elapsed - 280f) / 140f) : 1f;
+                drawShadow(cv, cx, cy, u, 1f, alpha);
+                drawLogo(cv, cx, cy, u, 1f, 1f, 0f, alpha);
+                return;
+            }
+            float t = elapsed;
+            // Cepat: zoom 0-220, goyang 220-520, getar 520-800,
+            // koin keluar 800-1020, fade 1020-1200.
+            if (t < 800f) {
+                float scaleX, scaleY, rot = 0f, dx = 0f, dy = 0f, alpha = 1f;
+                if (t < 220f) {
+                    float sc = lerp(0.18f, 1f, easeOutBack(t / 220f));
+                    scaleX = sc; scaleY = sc;
+                    alpha = clamp01(t / 110f);
+                    dy = lerp(dp(22), 0f, easeOut(t / 220f));
+                } else if (t < 520f) {
+                    float p = (t - 220f) / 300f;
+                    double wave = Math.sin(p * Math.PI * 4.0);
+                    dy = (float) wave * dp(12) * (1f - p * 0.35f);
+                    scaleX = 1f + (float) wave * 0.05f;
+                    scaleY = 1f - (float) wave * 0.065f;
+                    rot = (float) Math.sin(p * Math.PI * 2.0) * 3f;
+                } else {
+                    float p = (t - 520f) / 280f;
+                    float amp = lerp(dp(2), dp(8), p * p);
+                    dx = (float) Math.sin(t * 0.14) * amp;
+                    dy = (float) Math.cos(t * 0.16) * amp * 0.8f;
+                    float pulse = 1f + (float) Math.sin(t * 0.11) * 0.04f * p;
+                    scaleX = pulse; scaleY = 2f - pulse;
+                    rot = (float) Math.sin(t * 0.13) * lerp(1f, 5f, p);
+                }
+                float shadowScale = clamp01(scaleX)
+                        * (1f - Math.abs(dy) / dp(90));
+                drawShadow(cv, cx + dx, cy, u,
+                        Math.max(0.35f, shadowScale), alpha);
+                drawLogo(cv, cx + dx, cy + dy, u, scaleX, scaleY, rot, alpha);
+            } else {
+                float burstT = t - 800f;
+                if (burstT < 130f) {
+                    float p = burstT / 130f;
+                    drawLogo(cv, cx, cy, u, lerp(1f, 1.24f, p),
+                            lerp(1f, 1.24f, p), 0f, 1f - p);
+                }
+                drawRing(cv, cx, cy, burstT);
+                drawStars(cv, cx, cy, u, burstT);
+                drawCoins(cv, cx, cy, w, h, burstT);
+            }
+        }
+
+        void drawShadow(Canvas cv, float cx, float cy, float u,
+                        float scale, float alpha) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(Math.round(52 * alpha), 0, 0, 0));
+            float rw = u * 0.92f * scale;
+            cv.drawOval(new RectF(cx - rw, cy + u * 0.92f,
+                    cx + rw, cy + u * 1.10f), paint);
+        }
+
+        /** Logo Celenganku: koin Rp emas cincin biru, tanpa tulisan. */
+        void drawLogo(Canvas cv, float cx, float cy, float u,
+                      float scaleX, float scaleY, float rot, float alpha) {
+            if (alpha <= 0f) return;
+            int a = Math.round(255 * clamp01(alpha));
+            cv.save();
+            cv.translate(cx, cy);
+            cv.rotate(rot);
+            cv.scale(scaleX, scaleY);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(a, 37, 99, 235));
+            cv.drawCircle(0f, 0f, u, paint);
+            paint.setColor(Color.argb(a, 245, 197, 66));
+            cv.drawCircle(0f, 0f, u * 0.80f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(u * 0.045f);
+            paint.setColor(Color.argb(a, 180, 119, 9));
+            cv.drawCircle(0f, 0f, u * 0.68f, paint);
+            textPaint.setTextSize(u * 0.72f);
+            textPaint.setColor(Color.argb(a, 89, 54, 4));
+            Paint.FontMetrics fm = textPaint.getFontMetrics();
+            cv.drawText("Rp", 0f, -(fm.ascent + fm.descent) / 2f, textPaint);
+            cv.restore();
+        }
+
+        void drawRing(Canvas cv, float cx, float cy, float burstT) {
+            float p = clamp01(burstT / 300f);
+            if (p >= 1f) return;
+            float radius = lerp(dp(50),
+                    Math.max(getWidth(), getHeight()) * 0.62f, easeOut(p));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(lerp(dp(7), dp(1), p));
+            int ring = darkTheme ? TEAL : BLUE;
+            paint.setColor(Color.argb(Math.round(190 * (1f - p)),
+                    Color.red(ring), Color.green(ring), Color.blue(ring)));
+            cv.drawCircle(cx, cy, radius, paint);
+        }
+
+        void drawStars(Canvas cv, float cx, float cy, float u, float burstT) {
+            float p = clamp01(burstT / 320f);
+            if (p >= 1f) return;
+            float e = easeOut(p);
+            for (int i = 0; i < 14; i++) {
+                double angle = Math.PI * 2 * i / 14.0 + 0.12;
+                float dist = lerp(u * 0.45f, u * (1.7f + (i % 4) * 0.28f), e);
+                float x = cx + (float) Math.cos(angle) * dist;
+                float y = cy + (float) Math.sin(angle) * dist;
+                float s = dp(7 + (i % 3) * 3) * (1f - p * 0.45f);
+                int col = i % 3 == 0 ? GOLD : i % 3 == 1 ? TEAL : PURPLE;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.argb(Math.round(235 * (1f - p)),
+                        Color.red(col), Color.green(col), Color.blue(col)));
+                path.reset();
+                path.moveTo(x, y - s);
+                path.quadTo(x, y, x + s, y);
+                path.quadTo(x, y, x, y + s);
+                path.quadTo(x, y, x - s, y);
+                path.quadTo(x, y, x, y - s);
+                path.close();
+                cv.drawPath(path, paint);
+            }
+        }
+
+        /** Koin uang keluar menyebar menutup layar sebentar. */
+        void drawCoins(Canvas cv, float cx, float cy, float w, float h,
+                       float burstT) {
+            float cellW = w / 5f, cellH = h / 6f;
+            float endR = Math.max(cellW, cellH) * 0.66f;
+            for (int i = 0; i < 30; i++) {
+                float p = clamp01((burstT - coinDelay[i]) / 220f);
+                if (p <= 0f) continue;
+                float e = easeInOut(p);
+                int col = i % 5, row = i / 5;
+                float endX = cellW * (col + 0.5f)
+                        + coinJitterX[i] * cellW * 0.16f;
+                float endY = cellH * (row + 0.5f)
+                        + coinJitterY[i] * cellH * 0.16f;
+                float midX = (cx + endX) / 2f + coinJitterY[i] * dp(24);
+                float midY = (cy + endY) / 2f
+                        - dp(30) * (1f - Math.abs(coinJitterX[i]));
+                float q = 1f - e;
+                float x = q * q * cx + 2f * q * e * midX + e * e * endX;
+                float y = q * q * cy + 2f * q * e * midY + e * e * endY;
+                float r = lerp(dp(11), endR, easeOut(p));
+                drawCoin(cv, x, y, r, coinSpin[i] * e, clamp01(p * 3f));
+            }
+        }
+
+        void drawCoin(Canvas cv, float x, float y, float r,
+                      float rot, float alpha) {
+            int a = Math.round(255 * clamp01(alpha));
+            cv.save();
+            cv.translate(x, y);
+            cv.rotate(rot);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(a, 245, 197, 66));
+            cv.drawCircle(0f, 0f, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, r * 0.055f));
+            paint.setColor(Color.argb(a, 180, 119, 9));
+            cv.drawCircle(0f, 0f, r * 0.96f, paint);
+            paint.setStrokeWidth(Math.max(1f, r * 0.035f));
+            paint.setColor(Color.argb(Math.round(a * 0.8f), 201, 138, 18));
+            cv.drawCircle(0f, 0f, r * 0.78f, paint);
+            if (r > dp(24)) {
+                textPaint.setTextSize(r * 0.62f);
+                textPaint.setColor(Color.argb(a, 89, 54, 4));
+                Paint.FontMetrics fm = textPaint.getFontMetrics();
+                cv.drawText("Rp", 0f,
+                        -(fm.ascent + fm.descent) / 2f, textPaint);
+            }
+            cv.restore();
+        }
     }
 
     int lockDelayMinutes() {
@@ -1624,6 +2037,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (introAnimator != null) introAnimator.cancel();
+        introActive = false;
+        introOverlay = null;
         unregisterScreenOffReceiver();
         unregisterNetworkCallback();
         if (undoBarDismiss != null)
@@ -1644,6 +2060,7 @@ public class MainActivity extends Activity {
     public void onConfigurationChanged(
             android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        cancelIntroForRebuild();
         applyPalette();
         if (data == null || loadError) return;
         if (pinEnabled() && !unlocked) buildLock(); else build();
@@ -1651,6 +2068,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (introActive) { skipIntro(); return; }
         if (drawerScroll != null && drawerScroll.getVisibility() == View.VISIBLE) {
             closeDrawer();
             return;
@@ -2177,6 +2595,7 @@ public class MainActivity extends Activity {
     }
 
         void render() {
+        if (pageSnapAnimator != null) { pageSnapAnimator.cancel(); pageSnapAnimator = null; }
         content.removeAllViews();
 
         // header ramping: logo, judul satu baris, avatar email + hamburger 48dp
@@ -2575,10 +2994,24 @@ public class MainActivity extends Activity {
     }
 
 
+    int mixColor(int a, int b, float f) {
+        f = Math.max(0f, Math.min(1f, f));
+        return Color.argb(255,
+                Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * f),
+                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * f),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f));
+    }
+
     void paintPageDrag(float pagePos) {
-        float pos = Math.max(0f, Math.min(1f, pagePos));
+        pageVisualPos = pagePos;
+        // Indikator mengikuti jari 1:1; sedikit overshoot teredam di tepi.
         if (pageIndicatorView != null && pageTabWidth > 0)
-            pageIndicatorView.setTranslationX(dp(5) + pos * pageTabWidth);
+            pageIndicatorView.setTranslationX(dp(5) + pagePos * pageTabWidth);
+        float pos = Math.max(0f, Math.min(1f, pagePos));
+        for (int i = 0; i < pageTabViews.size(); i++) {
+            float closeness = 1f - Math.abs(pos - i);
+            pageTabViews.get(i).setTextColor(mixColor(MUTED, ON_PRIMARY, closeness));
+        }
         for (int i = 0; i < pageDotViews.size(); i++) {
             View dot = pageDotViews.get(i);
             float closeness = 1f - Math.abs(pos - i);
@@ -2589,73 +3022,150 @@ public class MainActivity extends Activity {
                 lp.width = width;
                 dot.setLayoutParams(lp);
             }
-            dot.setBackground(round(closeness > 0.5f ? TEXT : MUTED, 999, 0));
+            dot.setBackground(round(mixColor(MUTED, TEXT, closeness), 999, 0));
         }
     }
 
-    boolean handlePageDrag(android.view.MotionEvent ev, boolean intercept) {
+    void snapPageTo(final int target, float fromPos) {
+        pageSnapTarget = target;
+        final int cur = "savings".equals(currentPage) ? 1 : 0;
+        if (pageSnapAnimator != null) pageSnapAnimator.cancel();
+        Runnable finish = () -> {
+            pageSnapAnimator = null;
+            if (target != cur) {
+                prevPageIndex = target;
+                currentPage = target == 0 ? "tx" : "savings";
+                navTab = currentPage;
+                render(); refreshBottomNav();
+                announce(target == 0
+                        ? t("Halaman catatan transaksi")
+                        : t("Halaman tabungan"));
+            } else {
+                paintPageDrag(target);
+            }
+        };
+        if (reducedMotion() || Math.abs(fromPos - target) < 0.001f) {
+            paintPageDrag(target);
+            finish.run();
+            return;
+        }
+        android.animation.ValueAnimator anim =
+                android.animation.ValueAnimator.ofFloat(fromPos, target);
+        pageSnapAnimator = anim;
+        // Jarak jauh/lemparan cepat tetap terasa responsif, bukan lambat.
+        anim.setDuration(Math.round(140 + 110 * Math.abs(target - fromPos)));
+        anim.setInterpolator(EASE_OUT);
+        anim.addUpdateListener(a -> paintPageDrag((Float) a.getAnimatedValue()));
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled = false;
+            @Override public void onAnimationCancel(android.animation.Animator a) {
+                cancelled = true;
+            }
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                if (!cancelled) finish.run();
+            }
+        });
+        anim.start();
+    }
+
+    boolean handlePageDrag(android.view.MotionEvent ev, View host) {
         int cur = "savings".equals(currentPage) ? 1 : 0;
         switch (ev.getActionMasked()) {
             case android.view.MotionEvent.ACTION_DOWN:
+                boolean wasSnapping = pageSnapAnimator != null;
+                if (pageSnapAnimator != null) pageSnapAnimator.cancel();
+                pageDragPointerId = ev.getPointerId(0);
+                pageLastMoveEventTime = -1;
+                if (pageVelocityTracker != null) pageVelocityTracker.recycle();
+                pageVelocityTracker = android.view.VelocityTracker.obtain();
+                pageVelocityTracker.addMovement(ev);
                 pageDragDownX = ev.getRawX();
                 pageDragDownY = ev.getRawY();
+                pageDragLastX = ev.getRawX();
+                pageDragLastTime = ev.getEventTime();
+                pageDragVelocity = 0f;
                 pageDragging = false;
+                // Tangkap posisi visual hanya bila snap benar-benar berjalan;
+                // selain itu halaman aktif adalah posisi yang benar.
+                pageDragStartPos = wasSnapping
+                        ? Math.max(0f, Math.min(1f, pageVisualPos)) : cur;
+                pageVisualPos = pageDragStartPos;
+                pageDragPos = pageDragStartPos;
                 pageDragProgress = 0f;
-                return false;
+                return false; // tap label/titik tetap jalan
             case android.view.MotionEvent.ACTION_MOVE: {
+                if (ev.getEventTime() == pageLastMoveEventTime && pageDragging) return true;
+                pageLastMoveEventTime = ev.getEventTime();
+                if (pageVelocityTracker != null) pageVelocityTracker.addMovement(ev);
                 float dx = ev.getRawX() - pageDragDownX;
                 float dy = ev.getRawY() - pageDragDownY;
                 if (!pageDragging) {
-                    if (Math.abs(dx) > dp(12)
-                            && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                    if (Math.abs(dx) > dp(6)
+                            && Math.abs(dx) > Math.abs(dy) * 1.15f) {
                         pageDragging = true;
+                        if (pageIndicatorView != null && !reducedMotion())
+                            pageIndicatorView.animate().scaleX(1.02f).scaleY(1.12f)
+                                    .setDuration(120).setInterpolator(EASE_OUT).start();
+                        if (host != null && host.getParent() != null)
+                            host.getParent().requestDisallowInterceptTouchEvent(true);
                     } else {
                         return false;
                     }
                 }
-                // Konvensi geser halaman: geser ke kiri menuju
-                // halaman berikutnya, indikator mengikuti arah itu.
-                pageDragProgress = Math.max(-1f,
-                        Math.min(1f, -dx / dp(72)));
-                paintPageDrag(cur + pageDragProgress);
+                float travel = pageTabWidth > 0 ? pageTabWidth : dp(160);
+                float effectiveDx = dx - Math.signum(dx) * Math.min(Math.abs(dx), dp(6));
+                float rawPos = pageDragStartPos + effectiveDx / travel;
+                // Di dalam rel: persis mengikuti jari. Lewat tepi: rubber-band terbatas.
+                if (rawPos < 0f) pageDragPos = -0.06f * (1f - 1f / (1f - rawPos * 3f));
+                else if (rawPos > 1f) pageDragPos = 1f + 0.06f * (1f - 1f / (1f + (rawPos - 1f) * 3f));
+                else pageDragPos = rawPos;
+                pageDragProgress = pageDragPos - cur;
+                paintPageDrag(pageDragPos);
                 return true;
             }
             case android.view.MotionEvent.ACTION_UP:
             case android.view.MotionEvent.ACTION_CANCEL: {
-                if (!pageDragging) return false;
+                if (pageVelocityTracker != null) {
+                    pageVelocityTracker.addMovement(ev);
+                    pageVelocityTracker.computeCurrentVelocity(1000);
+                    pageDragVelocity = pageVelocityTracker.getXVelocity(pageDragPointerId);
+                    pageVelocityTracker.recycle();
+                    pageVelocityTracker = null;
+                }
+                if (!pageDragging) {
+                    // Tap di tengah snap: lanjutkan snap, jangan tinggalkan di tengah.
+                    if (Math.abs(pageVisualPos - cur) > 0.001f
+                            && Math.abs(pageVisualPos - pageSnapTarget) > 0.001f)
+                        snapPageTo(pageSnapTarget, pageVisualPos);
+                    return false;
+                }
                 pageDragging = false;
-                float dx = ev.getRawX() - pageDragDownX;
-                int target = cur;
-                if (ev.getActionMasked()
-                        == android.view.MotionEvent.ACTION_UP) {
-                    if (dx < -dp(24)) target = Math.min(1, cur + 1);
-                    else if (dx > dp(24)) target = Math.max(0, cur - 1);
-                }
-                if (target != cur) {
-                    // Indikator sudah mengikuti jari sampai tujuan;
-                    // render baru tidak perlu mengulang animasinya.
-                    prevPageIndex = target;
-                    currentPage = target == 0 ? "tx" : "savings";
-                    navTab = currentPage;
-                    render(); refreshBottomNav();
-                    announce(target == 0
-                            ? t("Halaman catatan transaksi")
-                            : t("Halaman tabungan"));
-                } else if (reducedMotion()) {
-                    paintPageDrag(cur);
+                if (pageIndicatorView != null)
+                    pageIndicatorView.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(160).setInterpolator(EASE_OUT).start();
+                if (host != null && host.getParent() != null)
+                    host.getParent().requestDisallowInterceptTouchEvent(false);
+                int target;
+                if (ev.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    target = cur; // batal = kembali, bukan commit pilihan
+                } else if (pageDragVelocity > dp(650)) {
+                    target = 1; // lempar cepat ke kanan
+                } else if (pageDragVelocity < -dp(650)) {
+                    target = 0; // lempar cepat ke kiri
                 } else {
-                    android.animation.ValueAnimator anim =
-                            android.animation.ValueAnimator.ofFloat(
-                                    cur + pageDragProgress, cur);
-                    anim.setDuration(180);
-                    anim.setInterpolator(EASE_OUT);
-                    anim.addUpdateListener(a ->
-                            paintPageDrag((Float) a.getAnimatedValue()));
-                    anim.start();
+                    float travel = pageTabWidth > 0 ? pageTabWidth : dp(160);
+                    float projected = pageDragPos
+                            + (pageDragVelocity / travel) * 0.16f;
+                    target = projected >= 0.5f ? 1 : 0; // snap sisi terdekat
                 }
+                snapPageTo(target, pageDragPos);
                 pageDragProgress = 0f;
+                pageDragVelocity = 0f;
                 return true;
             }
+            case android.view.MotionEvent.ACTION_POINTER_DOWN:
+            case android.view.MotionEvent.ACTION_POINTER_UP:
+                return pageDragging;
             default:
                 return pageDragging;
         }
@@ -2665,11 +3175,11 @@ public class MainActivity extends Activity {
         PageDotsLayout() { super(MainActivity.this); }
         @Override public boolean onInterceptTouchEvent(
                 android.view.MotionEvent ev) {
-            return handlePageDrag(ev, true)
+            return handlePageDrag(ev, this)
                     || super.onInterceptTouchEvent(ev);
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent ev) {
-            return handlePageDrag(ev, false) || super.onTouchEvent(ev);
+            return handlePageDrag(ev, this) || super.onTouchEvent(ev);
         }
     }
 
@@ -2677,11 +3187,11 @@ public class MainActivity extends Activity {
         PagePillLayout() { super(MainActivity.this); }
         @Override public boolean onInterceptTouchEvent(
                 android.view.MotionEvent ev) {
-            return handlePageDrag(ev, true)
+            return handlePageDrag(ev, this)
                     || super.onInterceptTouchEvent(ev);
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent ev) {
-            return handlePageDrag(ev, false) || super.onTouchEvent(ev);
+            return handlePageDrag(ev, this) || super.onTouchEvent(ev);
         }
     }
 
@@ -2698,6 +3208,7 @@ public class MainActivity extends Activity {
         indicator.setBackground(round(PRIMARY, 999, 0));
         indicator.setLayoutParams(new FrameLayout.LayoutParams(dp(10), dp(10)));
         pillWrap.addView(indicator);
+        pageTabViews.clear();
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -2727,6 +3238,8 @@ public class MainActivity extends Activity {
                         .setDuration(200).setInterpolator(EASE_OUT).start();
             else indicator.setTranslationX(dp(5) + curPage * tabW);
             prevPageIndex = curPage;
+            pageVisualPos = curPage;
+            pageSnapTarget = curPage;
         });
         wrap.addView(pillWrap);
         LinearLayout dots = new PageDotsLayout();
@@ -2743,9 +3256,9 @@ public class MainActivity extends Activity {
             FrameLayout dotWrap = new FrameLayout(this);
             dotWrap.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
             dotWrap.setClickable(true);
-            makeControl(dotWrap, (pageIndex == 0
-                    ? t("Halaman catatan transaksi") : t("Halaman tabungan"))
-                    + (active ? t(", terpilih") : ""), active);
+            dotWrap.setFocusable(false);
+            dotWrap.setImportantForAccessibility(
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             dotWrap.setOnClickListener(v -> {
                 if (pageIndex == ("savings".equals(currentPage) ? 1 : 0)) return;
                 currentPage = pageIndex == 0 ? "tx" : "savings";
@@ -2776,6 +3289,7 @@ public class MainActivity extends Activity {
         t.setContentDescription(label + (active ? t(", terpilih") : ""));
         makeControl(t, label + (active ? t(", terpilih") : ""), active);
         t.setOnClickListener(v -> action.run());
+        pageTabViews.add(t);
         pressFeedback(t);
         t.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -6007,9 +6521,9 @@ public class MainActivity extends Activity {
                 + t("generik, bukan logo resmi.\n")
                 + t("• Hapus semua data di bawah ini hanya menghapus data di ")
                 + t("HP ini, bukan data online akunmu.\n")
-                + t("• Belum ada hapus akun online dari aplikasi. Untuk ")
-                + t("meminta data online dihapus, hubungi pengelola backend ")
-                + t("bawaan aplikasi ini. Kalau mau backend sendiri, build ")
+                + t("• Hapus akun online tinggal pencet tombol Hapus akun ")
+                + t("di menu Login & sinkron online, tanpa minta pengelola. ")
+                + t("Kalau mau backend sendiri, build ")
                 + t("ulang dari kode sumbernya dan ganti SyncConfig ke ")
                 + t("project Supabase kamu (lihat README)."), 13, MUTED, false));
         Button wipe = btn(t("Hapus semua data"), Color.rgb(90, 25, 25), Color.WHITE);
@@ -6366,6 +6880,8 @@ public class MainActivity extends Activity {
     }
 
     void requestSync(String reason, boolean manual) {
+        if (introActive) { introDeferredSync = true; return; }
+        if (deletingAccount) return;
         if (data == null || loadError || !unlocked || lockScreenShowing) return;
         if (!SyncConfig.isConfigured() || session == null) {
             setSyncStatus(defaultSyncStatus());
@@ -6809,6 +7325,7 @@ public class MainActivity extends Activity {
 
     /** Pilihan "pakai HP": baca versi terbaru lalu timpa bersyarat. */
     void forceUploadLatest() {
+        if (deletingAccount) return;
         if (session == null) return;
         if (syncRunning) { queuePendingSync("forceUpload", true); return; }
         syncRunning = true;
@@ -6844,6 +7361,7 @@ public class MainActivity extends Activity {
 
     /** Pilihan "pakai online": baca ulang terbaru lalu terapkan. */
     void downloadLatest() {
+        if (deletingAccount) return;
         if (session == null) return;
         if (syncRunning) { queuePendingSync("download", true); return; }
         syncRunning = true;
@@ -6875,6 +7393,7 @@ public class MainActivity extends Activity {
 
     /** Ganti akun + pakai online: server kosong = mulai bersih akun baru. */
     void downloadLatestForNewAccount() {
+        if (deletingAccount) return;
         if (session == null) return;
         if (syncRunning) { queuePendingSync("downloadNew", true); return; }
         syncRunning = true;
@@ -6990,6 +7509,169 @@ public class MainActivity extends Activity {
         });
     }
 
+
+    /**
+     * Hapus akun tinggal pencet (tanpa minta pengelola): peringatan
+     * permanen -> password sekali untuk memastikan pemiliknya ->
+     * RPC delete_my_account() tanpa parameter. Server hanya bisa
+     * menghapus akun pemanggil sendiri (auth.uid()); akun + data
+     * online + token asisten terhapus cascade. Data di HP tetap.
+     */
+    void dialogHapusAkun() {
+        if (session == null || deletingAccount) return;
+        if (syncRunning) {
+            toast(t("Sinkron sedang berjalan. Tunggu selesai, lalu coba lagi."));
+            return;
+        }
+        LinearLayout box = dialogBox();
+        box.addView(tv(t("Akun online dan semua data online kamu ")
+                + t("(akun, transaksi, tabungan, kategori, token asisten) ")
+                + t("dihapus permanen dari server. Tidak bisa dikembalikan. ")
+                + t("Data di HP ini tetap ada dan tetap bisa dipakai offline."),
+                13.5f, MUTED, false));
+        box.addView(fieldLabel(t("Email akun online")));
+        box.addView(tv(session.optString("email", ""), 15, TEXT, true));
+        box.addView(fieldLabel(t("Password akun online")));
+        EditText pw = input(t("Masukkan password kamu"), false, false);
+        pw.setSingleLine(true);
+        pw.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(128)});
+        pw.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pw.setContentDescription(t("Password akun online"));
+        pw.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        pw.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        pw.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        box.addView(pw);
+        TextView error = tv("", 13, RED, false);
+        error.setAccessibilityLiveRegion(
+                View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        box.addView(error);
+        AlertDialog dialog = dialogBuilder()
+                .setTitle(t("Hapus akun?"))
+                .setView(box)
+                .setPositiveButton(t("Hapus permanen"), null)
+                .setNegativeButton(t("Batal"), null)
+                .show();
+        markDestructive(dialog);
+        tagSecureDialog(dialog, "account");
+        pw.setOnEditorActionListener((v, actionId, event) -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            return true;
+        });
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String password = pw.getText().toString();
+                    if (password.isEmpty()) {
+                        error.setText(t("Isi password dulu ya."));
+                        pw.requestFocus();
+                        return;
+                    }
+                    error.setText(t("Menghapus akun…"));
+                    dialog.setCancelable(false);
+                    dialog.setCanceledOnTouchOutside(false);
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setText(t("Menghapus akun…"));
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setEnabled(false);
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                            .setEnabled(false);
+                    pw.setEnabled(false);
+                    deleteOnlineAccount(password, dialog, error, pw);
+                });
+    }
+
+    void deleteOnlineAccount(String password, AlertDialog dialog,
+                             TextView error, EditText pw) {
+        if (session == null || deletingAccount) return;
+        deletingAccount = true;
+        final String email = session.optString("email", "");
+        final String expectedUser = session.optString("user_id", "");
+        toast(t("Menghapus akun…"));
+        syncExecutor.execute(() -> {
+            String failure = null;
+            boolean rpcStarted = false;
+            try {
+                // Pastikan password benar dan akunnya akun yang sama.
+                JSONObject body = new JSONObject()
+                        .put("email", email).put("password", password);
+                SupabaseClient.Result auth = SupabaseClient.request(
+                        "POST", "/auth/v1/token?grant_type=password",
+                        null, body, null);
+                if (!auth.ok() || auth.json() == null
+                        || auth.json().optString("access_token", "").isEmpty()) {
+                    String raw = auth.raw.toLowerCase(Locale.ROOT);
+                    failure = (raw.contains("invalid") || auth.status == 400)
+                        ? t("Password salah. Akun belum dihapus.")
+                        : SupabaseClient.friendlyError(auth);
+                } else {
+                    JSONObject user = auth.json().optJSONObject("user");
+                    String uid = user == null ? "" : user.optString("id", "");
+                    if (!expectedUser.isEmpty() && !uid.isEmpty()
+                            && !expectedUser.equals(uid)) {
+                        failure = t("Akun tidak sama. Akun belum dihapus.");
+                    } else {
+                        rpcStarted = true;
+                        SupabaseClient.Result r = SupabaseClient.request(
+                                "POST", "/rest/v1/rpc/delete_my_account",
+                                auth.json().optString("access_token", ""),
+                                new JSONObject(), null);
+                        if (!r.ok()) {
+                            failure = (r.status == 404
+                                    || r.raw.contains("delete_my_account"))
+                                ? t("Fitur hapus akun belum aktif di server. ")
+                                  + t("Akun belum dihapus; coba lagi nanti.")
+                                : SupabaseClient.friendlyError(r);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                failure = rpcStarted
+                    ? t("Hasil belum diketahui. Coba masuk lagi untuk memeriksa apakah akun sudah terhapus.")
+                    : t("Tidak bisa menghubungi server. ")
+                      + t("Akun belum dihapus; cek internet lalu coba lagi.");
+            }
+            final String fail = failure;
+            runOnUiThread(() -> {
+                deletingAccount = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (fail != null) {
+                    error.setText(fail);
+                    dialog.setCancelable(true);
+                    dialog.setCanceledOnTouchOutside(true);
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setText(t("Hapus permanen"));
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setEnabled(true);
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                            .setEnabled(true);
+                    pw.setEnabled(true);
+                    pw.requestFocus();
+                    return;
+                }
+                // Sukses: sesi lokal dibuang, data HP tetap utuh.
+                session = null;
+                syncUserId = "";
+                syncEmail = "";
+                syncBaseVersion = 0;
+                conflictPending = false;
+                accountChoicePending = false;
+                pendingSyncAction = null;
+                syncAgain = false;
+                persistSession();
+                persistSyncMeta();
+                setSyncStatus(defaultSyncStatus());
+                dialog.dismiss();
+                Toast.makeText(this,
+                        t("Akun online sudah dihapus permanen. ")
+                        + t("Data di HP tetap ada."),
+                        Toast.LENGTH_LONG).show();
+                announce(t("Akun online sudah dihapus permanen"));
+                if (unlocked && !lockScreenShowing) dialogAkunOnline();
+            });
+        });
+    }
+
     // ---------- UI akun online ----------
     TextView fieldLabel(String text) {
         TextView t = tv(text, 13, TEXT, true);
@@ -7076,7 +7758,7 @@ public class MainActivity extends Activity {
             box.addView(modeRow);
 
             TextView helper = tv(t("Masuk dengan akun yang sudah terdaftar. ")
-                    + t("Tanpa login pun aplikasi tetap bisa dipakai lokal."),
+                    + t("Login tergantung pengguna, tidak wajib. Tanpa login semua fitur lokal tetap jalan penuh; login hanya untuk sinkron online."),
                     12.5f, MUTED, false);
             box.addView(helper);
 
@@ -7426,6 +8108,15 @@ public class MainActivity extends Activity {
                     logoutOnline(true);
                 })
                 .setNegativeButton(t("Batal"), null).show());
+
+        Button deleteAccount = fullButton(t("Hapus akun"),
+                Color.rgb(153, 27, 27), Color.WHITE, 24);
+        deleteAccount.setContentDescription(t("Hapus akun"));
+        box.addView(deleteAccount);
+        deleteAccount.setOnClickListener(v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            dialogHapusAkun();
+        });
 
         holder[0] = dialogBuilder()
                 .setTitle(t("Login & sinkron online"))

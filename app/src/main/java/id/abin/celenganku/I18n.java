@@ -804,7 +804,6 @@ final class I18n {
         put("yang aktif di HP ini tetap dipakai.", "active on this phone stays in use.", "yang aktif di telefon ini kekal dipakai.", "activa en este teléfono se sigue usando.");
         put("yang dipakai — tidak ditimpa diam-diam.", "to use — nothing is overwritten silently.", "yang dipakai — tidak ditimpa diam-diam.", "usar — nada se sobrescribe en silencio.");
         put("© 2026 Abin. Kode sumber berlisensi MIT: boleh ", "© 2026 Abin. Source code is MIT licensed: it may be ", "© 2026 Abin. Kod sumber berlesen MIT: boleh ", "© 2026 Abin. El código fuente tiene licencia MIT: puede ");
-        put("• Belum ada hapus akun online dari aplikasi. Untuk ", "• There's no online account deletion in the app yet. To ", "• Belum ada padam akaun dalam talian daripada aplikasi. Untuk ", "• Aún no hay borrado de cuenta en línea en la app. Para ");
         put("• Hapus semua data di bawah ini hanya menghapus data di ", "• Deleting all data below only deletes data on ", "• Memadam semua data di bawah ini hanya memadam data di ", "• Borrar todos los datos abajo solo borra datos en ");
         put("• Kalau kamu login online, hanya akun, transaksi, ", "• If you log in online, only accounts, transactions, ", "• Jika kamu log masuk dalam talian, hanya akaun, transaksi, ", "• Si inicias sesión en línea, solo cuentas, transacciones, ");
         put("• Nama bank/e-wallet ditulis sebagai teks dengan ikon ", "• Bank/e-wallet names are written as text with ", "• Nama bank/e-dompet ditulis sebagai teks dengan ikon ", "• Los nombres de bancos/carteras se escriben como texto con iconos ");
@@ -816,5 +815,31 @@ final class I18n {
         put("Mendaftar…", "Registering…", "Mendaftar…", "Registrando…");
         put("Online", "Online", "Dalam talian", "En línea");
         put("Tercatat", "Recorded", "Tercatat", "Registrado");
+        put("Sinkron sedang berjalan. Tunggu selesai, lalu coba lagi.", "Sync is running. Wait for it to finish, then try again.", "Segerak sedang berjalan. Tunggu selesai, kemudian cuba lagi.", "La sincronización está en curso. Espera a que termine e inténtalo de nuevo.");
+        put("Hasil belum diketahui. Coba masuk lagi untuk memeriksa apakah akun sudah terhapus.", "Result unknown. Try signing in again to check whether the account was deleted.", "Hasil belum diketahui. Cuba log masuk lagi untuk semak sama ada akaun sudah dipadam.", "Resultado desconocido. Inicia sesión de nuevo para comprobar si la cuenta se borró.");
+        put("(akun, transaksi, tabungan, kategori, token asisten) ", "(accounts, transactions, savings, categories, assistant token) ", "(akaun, transaksi, simpanan, kategori, token pembantu) ", "(cuentas, transacciones, ahorros, categorías, token del asistente) ");
+        put("Akun belum dihapus; cek internet lalu coba lagi.", "The account was not deleted; check your internet and try again.", "Akaun belum dipadam; semak internet dan cuba lagi.", "La cuenta no se borró; revisa tu internet e inténtalo de nuevo.");
+        put("Akun belum dihapus; coba lagi nanti.", "The account was not deleted; try again later.", "Akaun belum dipadam; cuba lagi nanti.", "La cuenta no se borró; inténtalo más tarde.");
+        put("Akun online dan semua data online kamu ", "Your online account and all your online data ", "Akaun dalam talian dan semua data dalam talian kamu ", "Tu cuenta en línea y todos tus datos en línea ");
+        put("Akun online sudah dihapus permanen", "Online account permanently deleted", "Akaun dalam talian sudah dipadam kekal", "Cuenta en línea borrada permanentemente");
+        put("Akun online sudah dihapus permanen. ", "Online account permanently deleted. ", "Akaun dalam talian sudah dipadam kekal. ", "Cuenta en línea borrada permanentemente. ");
+        put("Akun tidak sama. Akun belum dihapus.", "Different account. Nothing was deleted.", "Akaun tidak sama. Akaun belum dipadam.", "Cuenta distinta. No se borró nada.");
+        put("Animasi pembuka Celenganku. Ketuk untuk melewati.", "Celenganku opening animation. Tap to skip.", "Animasi pembuka Celenganku. Ketuk untuk langkau.", "Animación de apertura de Celenganku. Toca para omitir.");
+        put("Data di HP ini tetap ada dan tetap bisa dipakai offline.", "Data on this phone stays and still works offline.", "Data di telefon ini kekal dan boleh dipakai luar talian.", "Los datos de este teléfono se quedan y funcionan sin conexión.");
+        put("Data di HP tetap ada.", "Data on this phone stays.", "Data di telefon kekal.", "Los datos de este teléfono se quedan.");
+        put("Fitur hapus akun belum aktif di server. ", "Account deletion is not active on the server yet. ", "Ciri padam akaun belum aktif di pelayan. ", "El borrado de cuenta aún no está activo en el servidor. ");
+        put("Hapus akun online secara permanen", "Permanently delete online account", "Padam akaun dalam talian secara kekal", "Borrar cuenta en línea permanentemente");
+        put("Hapus akun?", "Delete account?", "Padam akaun?", "¿Borrar cuenta?");
+        put("Hapus permanen", "Delete permanently", "Padam kekal", "Borrar permanentemente");
+        put("Isi password dulu ya.", "Enter your password first.", "Isi kata laluan dahulu.", "Escribe tu contraseña primero.");
+        put("Login tergantung pengguna, tidak wajib. Tanpa login semua fitur lokal tetap jalan penuh; login hanya untuk sinkron online.", "Login is up to you, not required. Without login all local features work fully; login is only for online sync.", "Log masuk terpulang pengguna, tidak wajib. Tanpa log masuk semua ciri tempatan jalan penuh; log masuk hanya untuk segerak dalam talian.", "Iniciar sesión es opcional. Sin sesión todo lo local funciona; la sesión solo es para sincronizar en línea.");
+        put("Masukkan password kamu", "Enter your password", "Masukkan kata laluan kamu", "Escribe tu contraseña");
+        put("Menghapus akun…", "Deleting account…", "Memadam akaun…", "Borrando cuenta…");
+        put("Password salah. Akun belum dihapus.", "Wrong password. The account was not deleted.", "Kata laluan salah. Akaun belum dipadam.", "Contraseña incorrecta. La cuenta no se borró.");
+        put("Tidak bisa menghubungi server. ", "Can't reach the server. ", "Tidak boleh hubungi pelayan. ", "No se puede contactar el servidor. ");
+        put("dihapus permanen dari server. Tidak bisa dikembalikan. ", "will be permanently deleted from the server. This cannot be undone. ", "akan dipadam kekal dari pelayan. Tidak boleh dikembalikan. ", "se borrarán permanentemente del servidor. No se puede deshacer. ");
+        put("• Hapus akun online tinggal pencet tombol Hapus akun ", "• Delete your online account with the Delete account button ", "• Padam akaun dalam talian dengan butang Padam akaun ", "• Borra tu cuenta en línea con el botón Borrar cuenta ");
+        put("di menu Login & sinkron online, tanpa minta pengelola. ", "in the Login & online sync menu, no need to ask the operator. ", "di menu Log masuk & segerak dalam talian, tanpa minta pengelola. ", "en el menú Iniciar sesión y sincronizar, sin pedir al operador. ");
+        put("Kalau mau backend sendiri, build ", "To run your own backend, build ", "Kalau mahu backend sendiri, bina ", "Para tu propio backend, compila ");
     }
 }
