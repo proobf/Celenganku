@@ -1,0 +1,32 @@
+# Build output & APK/AAB
+build/
+*.apk
+*.aab
+*.idsig
+*.dex
+*.class
+
+# Signing keys — jangan pernah commit
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+debug.keystore
+keystore.properties
+signing.properties
+
+# Secrets / env lokal
+.env
+.env.*
+*.env
+secrets.*
+credentials.*
+local.properties
+
+# Editor / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

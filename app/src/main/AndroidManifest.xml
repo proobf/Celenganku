@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="id.abin.celenganku"
+    android:versionCode="10"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <!-- Internet hanya untuk sinkron online opsional (login Supabase,
+         akun/transaksi/tabungan/kategori kustom). Tanpa login aplikasi tetap lokal
+         penuh dan offline. Izin sidik jari di bawah adalah izin normal
+         (tanpa prompt), hanya untuk membuka kunci aplikasi. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Normal (tanpa prompt): hanya tahu jaringan kembali tersedia
+         supaya perubahan offline terkirim; tidak membaca SSID/lokasi. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT"
+        android:maxSdkVersion="28" />
+    <uses-feature android:name="android.hardware.fingerprint"
+        android:required="false" />
+
+    <application
+        android:label="Celenganku"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/AppTheme"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:supportsRtl="true"
+        android:resizeableActivity="true"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
