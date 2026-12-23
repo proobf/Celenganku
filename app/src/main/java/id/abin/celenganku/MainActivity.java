@@ -4987,6 +4987,11 @@ public class MainActivity extends Activity {
     }
 
     void dialogTambahAkun(final QuickPicker picker) {
+        dialogTambahAkun(picker, false);
+    }
+
+    void dialogTambahAkun(final QuickPicker picker,
+                          final boolean returnToKelola) {
         LinearLayout box = dialogBox();
         box.addView(tv(t("Pilih akun cepat di bawah atau tulis nama sendiri. Akun yang sudah ada tidak ditampilkan lagi. Saldo akun lama tidak berubah."),
                 13, MUTED, false));
@@ -5071,11 +5076,11 @@ public class MainActivity extends Activity {
         TextView quickLabel = tv(t("Pilihan cepat"), 12, MUTED, true);
         quickLabel.setPadding(0, dp(12), 0, dp(4));
         quickBox.addView(quickLabel);
+        ArrayList<Button> quickButtons = new ArrayList<>();
         if (quickOptions.isEmpty()) {
             quickBox.addView(tv(t("Semua akun cepat sudah ada di daftarmu."),
                     13, MUTED, false));
         } else {
-            ArrayList<Button> quickButtons = new ArrayList<>();
             Runnable paintQuick = () -> {
                 String chosen = name.getText().toString().trim();
                 for (Button b : quickButtons) {
@@ -5157,7 +5162,8 @@ public class MainActivity extends Activity {
                 .setPositiveButton(t("Tambah akun"), null)
                 .setNegativeButton(t("Batal"), null)
                 .show();
-        name.requestFocus();
+        if (!quickButtons.isEmpty()) quickButtons.get(0).requestFocus();
+        else name.requestFocus();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String n = name.getText().toString().trim();
             String problem = null;
@@ -5207,6 +5213,9 @@ public class MainActivity extends Activity {
                 picker.setOptions(accountOptions(picker.existingValue),
                         n, true);
                 picker.select(n, true, true);
+            } else if (returnToKelola) {
+                render();
+                dialogAkun();
             } else {
                 selectedAccount = n;
                 render();
@@ -5962,13 +5971,19 @@ public class MainActivity extends Activity {
             String problem = amountProblem(amount, true);
             if (problem != null) { toast(problem); return; }
             long amt = parseAmount(amount);
+            String snapshot = snapshotData();
             for (int i = 0; i < acc.length(); i++) {
                 JSONObject a = acc.optJSONObject(i);
                 if (a != null && name.equals(a.optString("name"))) {
                     try { a.put("opening", amt); } catch (Exception ignored) {}
                 }
             }
-            save(); render(); dialog.dismiss();
+            if (!save()) {
+                restoreData(snapshot);
+                render();
+                return;
+            }
+            render(); dialog.dismiss();
         });
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
                 confirmDeleteAccount(name, () -> dialog.dismiss()));
@@ -6016,7 +6031,7 @@ public class MainActivity extends Activity {
         box.addView(add);
         add.setOnClickListener(v -> {
             if (holder[0] != null) holder[0].dismiss();
-            dialogTambahAkun(null);
+            dialogTambahAkun(null, true);
         });
         holder[0] = dialogBuilder()
                 .setTitle(t("Kelola akun"))
