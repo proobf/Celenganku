@@ -4,13 +4,13 @@
 
 ![Versi](https://img.shields.io/badge/versi-1.0-blue)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-green)
-![Ukuran APK](https://img.shields.io/badge/APK-~210_KB-orange)
+![Ukuran APK](https://img.shields.io/badge/APK-~181_KB-orange)
 ![Lisensi](https://img.shields.io/badge/lisensi-MIT-yellow)
 
 **Celenganku** adalah aplikasi pencatat pemasukan, pengeluaran, saldo
 akun, dan target tabungan untuk Android. Dibuat native dengan Java dan
 hanya framework Android — tanpa library tambahan — supaya tetap ringan
-di HP lama, termasuk Android 10. Ukuran APK-nya hanya sekitar 210 KB.
+di HP lama, termasuk Android 10. Ukuran APK-nya hanya sekitar 181 KB.
 
 Banyak aplikasi keuangan terasa berat, ramai, dan memaksa pengguna
 selalu online. Celenganku mengambil jalan sebaliknya: **offline-first**.
@@ -28,7 +28,7 @@ muncul di aplikasi dan saldo ikut berubah.
 
 ## Kenapa Celenganku?
 
-- **Ringan beneran** — APK ~210 KB, native Java, tanpa library berat,
+- **Ringan beneran** — APK ~181 KB, native Java, tanpa library berat,
   animasi pembuka logo koin Rp zoom, goyang/getar, koin uang keluar
   menyebar lalu fade ke background tema pengguna, sekitar 1,2 detik
   (ketuk untuk melewati, reduced motion hanya fade kecil).

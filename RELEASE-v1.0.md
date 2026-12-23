@@ -1,6 +1,6 @@
 # Celenganku 1.0 🐷
 
-Tracker uang Android yang ringan buat HP lama — catat cepat, offline jalan, online nyambung. APK hanya sekitar 205 KB, Android 8.0 ke atas.
+Tracker uang Android yang ringan buat HP lama — catat cepat, offline jalan, online nyambung. APK hanya sekitar 181 KB, Android 8.0 ke atas.
 
 Saya menggunakan sedikit bantuan dari asisten saya untuk mengembangkan aplikasi ini, dan saya ingin memperingan pengguna agar perangkat tidak lemot dan lag. © 2026 Abin.
 
