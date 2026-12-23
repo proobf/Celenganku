@@ -195,8 +195,9 @@ public class MainActivity extends Activity {
     // layar sempat mati, dan receiver ACTION_SCREEN_OFF dinamis.
     long leftAtElapsed = 0;
     boolean screenOffSinceLeft = false;
-    BroadcastReceiver screenOffReceiver;
-    boolean screenOffReceiverRegistered = false;
+    static BroadcastReceiver screenOffReceiver;
+    static boolean screenOffReceiverRegistered = false;
+    static volatile boolean screenOffPending = false;
     boolean biometricPromptShowing = false;
     boolean loadError = false;
     ScrollView drawerScroll;
@@ -414,11 +415,8 @@ public class MainActivity extends Activity {
                 data.put("email", "");
                 data.put("hide", false);
                 data.put("font", 1.0);
-                String deviceLang = I18n.deviceLanguage();
-                data.put("language", deviceLang);
-                data.put("currency",
-                        Money.suggestedForLanguage(deviceLang));
-                data.put("currencyManual", false);
+                data.put("language", "id");
+                data.put("currency", "IDR");
                 data.put("lockDelayMinutes", LockPolicy.DEFAULT);
             } catch (Exception ignored) {}
             save();
@@ -530,19 +528,12 @@ public class MainActivity extends Activity {
             data.put("deletedCategories",
                     SyncPayload.deletedCategories(data));
             data.put("customCategories", SyncPayload.customCategories(data));
-            // Bahasa & mata uang tampilan: lokal saja, tidak disinkronkan.
-            // Data lama tanpa pilihan mengikuti bahasa perangkat.
-            String lang = data.optString("language", "");
-            if (!I18n.isSupported(lang)) {
-                lang = I18n.deviceLanguage();
-                data.put("language", lang);
-            }
-            I18n.setLanguage(lang);
-            String currency = data.optString("currency", "");
-            if (!Money.isSupported(currency))
-                data.put("currency", Money.suggestedForLanguage(lang));
-            if (!data.has("currencyManual"))
-                data.put("currencyManual", false);
+            // Khusus Indonesia: bahasa dan Rupiah selalu dipaksa,
+            // pilihan lama dari versi sebelumnya dibersihkan.
+            data.put("language", "id");
+            I18n.setLanguage("id");
+            data.put("currency", "IDR");
+            data.remove("currencyManual");
             data.put("lockDelayMinutes", LockPolicy.normalize(
                     data.optInt("lockDelayMinutes", LockPolicy.DEFAULT)));
             if (!data.has("schemaVersion")) data.put("schemaVersion", 1);
@@ -608,6 +599,7 @@ public class MainActivity extends Activity {
             data.put("pinLockElapsed", 0);
             data.put("pinLockWait", 0);
         } catch (Exception ignored) {}
+        clearLockSession(false);
         save();
     }
 
@@ -737,7 +729,7 @@ public class MainActivity extends Activity {
         return total;
     }
 
-    // ---------- bahasa & mata uang tampilan ----------
+    // ---------- Bahasa Indonesia & Rupiah ----------
     /** Terjemahkan teks antarmuka ke bahasa terpilih (I18n). */
     String t(String idText) { return I18n.t(idText); }
 
@@ -759,11 +751,7 @@ public class MainActivity extends Activity {
 
     Locale uiLocale() { return I18n.locale(); }
 
-    /**
-     * Format nominal mengikuti mata uang terpilih: hanya simbol dan
-     * pemisah ribuan yang berubah, nominalnya tetap (tanpa konversi
-     * kurs, 0 desimal). Nama metode lama dipertahankan.
-     */
+    /** Format nominal Rupiah, 0 desimal. Nama metode lama dipertahankan. */
     String rp(long v) {
         return Money.format(currencyCode(), v, hidden());
     }
@@ -1586,11 +1574,10 @@ public class MainActivity extends Activity {
         }
         load();
         if (loadError) { buildLoadError(); return; }
-        // Proses baru selalu mulai terkunci bila PIN aktif; keadaan
-        // terbuka hanya hidup di memori selama jeda kunci.
-        unlocked = !pinEnabled();
-        leftAtElapsed = 0;
-        screenOffSinceLeft = false;
+        // Sesi jeda kunci tersimpan terenkripsi: menutup aplikasi
+        // lalu membuka lagi dalam jeda tidak meminta PIN/sidik jari.
+        // Layar mati, HP restart, jeda lewat, atau tanpa sesi tetap kunci.
+        unlocked = restoreLockSession();
         if (unlocked) {
             build();
             if (savedInstanceState == null) introDeferredSync = true;
@@ -1994,19 +1981,96 @@ public class MainActivity extends Activity {
                         "lockDelayMinutes", LockPolicy.DEFAULT));
     }
 
+    int bootCount() {
+        try {
+            return Settings.Global.getInt(getContentResolver(),
+                    Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception e) { return -1; }
+    }
+
+    void persistLockSession() {
+        if (data == null) return;
+        try {
+            data.put("lockLeftElapsed", leftAtElapsed);
+            data.put("lockBootCount", bootCount());
+            data.put("lockScreenOff", screenOffSinceLeft);
+        } catch (Exception ignored) {}
+        if (prefs != null) prefs.edit()
+                .putBoolean("lock_screen_off", screenOffSinceLeft).commit();
+        save();
+    }
+
+    void clearLockSession(boolean persist) {
+        leftAtElapsed = 0;
+        screenOffSinceLeft = false;
+        screenOffPending = false;
+        if (prefs != null) prefs.edit().remove("lock_screen_off").commit();
+        boolean had = data != null && (data.has("lockLeftElapsed")
+                || data.has("lockBootCount") || data.has("lockScreenOff"));
+        if (data != null) {
+            data.remove("lockLeftElapsed");
+            data.remove("lockBootCount");
+            data.remove("lockScreenOff");
+        }
+        if (persist && had) save();
+    }
+
+    boolean restoreLockSession() {
+        leftAtElapsed = 0;
+        screenOffSinceLeft = false;
+        if (!pinEnabled()) {
+            clearLockSession(false);
+            return true;
+        }
+        if (data == null || !data.has("lockLeftElapsed")) return false;
+        leftAtElapsed = data.optLong("lockLeftElapsed", 0);
+        screenOffSinceLeft = data.optBoolean("lockScreenOff", false)
+                || screenOffPending
+                || (prefs != null && prefs.getBoolean("lock_screen_off", false));
+        int savedBoot = data.optInt("lockBootCount", -2);
+        int nowBoot = bootCount();
+        boolean bootChanged = savedBoot >= 0 && nowBoot >= 0
+                && savedBoot != nowBoot;
+        boolean due = bootChanged || leftAtElapsed <= 0
+                || LockPolicy.shouldLock(lockDelayMinutes(), leftAtElapsed,
+                        SystemClock.elapsedRealtime(), screenOffSinceLeft);
+        if (due) {
+            clearLockSession(true);
+            return false;
+        }
+        // Dalam jeda: langsung terbuka, sesi lama dibersihkan.
+        clearLockSession(true);
+        return true;
+    }
+
     /** Layar dimatikan/dikunci selalu mengunci, berapa pun jedanya. */
     void registerScreenOffReceiver() {
         if (screenOffReceiverRegistered) return;
+        // Receiver tingkat proses (applicationContext) tetap hidup
+        // sesudah Activity ditutup selama proses masih ada, jadi
+        // layar mati sesudah close tetap tercatat. Flag sederhana
+        // di prefs, bukan data keuangan.
         screenOffReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    screenOffPending = true;
+                    try {
+                        context.getSharedPreferences("celenganku",
+                                Context.MODE_PRIVATE).edit()
+                                .putBoolean("lock_screen_off", true).commit();
+                    } catch (Exception ignored) {}
                     screenOffSinceLeft = true;
-                    if (pinEnabled()) unlocked = false;
+                    if (pinEnabled()) {
+                        unlocked = false;
+                        if (leftAtElapsed <= 0)
+                            leftAtElapsed = SystemClock.elapsedRealtime();
+                        persistLockSession();
+                    }
                 }
             }
         };
         try {
-            registerReceiver(screenOffReceiver,
+            getApplicationContext().registerReceiver(screenOffReceiver,
                     new IntentFilter(Intent.ACTION_SCREEN_OFF));
             screenOffReceiverRegistered = true;
         } catch (Exception ignored) {
@@ -2015,20 +2079,14 @@ public class MainActivity extends Activity {
     }
 
     void unregisterScreenOffReceiver() {
-        if (!screenOffReceiverRegistered || screenOffReceiver == null) return;
-        try {
-            unregisterReceiver(screenOffReceiver);
-        } catch (Exception ignored) {
-        } finally {
-            screenOffReceiverRegistered = false;
-            screenOffReceiver = null;
-        }
+        // Sengaja tidak dilepas saat Activity hancur: receiver proses
+        // menjaga catatan layar mati selama proses masih hidup.
     }
 
     /** true bila jeda kunci sudah lewat / layar sempat mati. */
     boolean lockDueNow() {
-        // Belum pernah ditinggalkan dalam proses ini (leftAtElapsed=0)
-        // bukan alasan mengunci; proses baru mulai dengan unlocked=false.
+        // Belum pernah ditinggalkan (leftAtElapsed=0) bukan alasan
+        // mengunci di proses yang sedang terbuka.
         if (leftAtElapsed <= 0 && !screenOffSinceLeft) return false;
         return pinEnabled() && unlocked && LockPolicy.shouldLock(
                 lockDelayMinutes(), leftAtElapsed,
@@ -2137,8 +2195,14 @@ public class MainActivity extends Activity {
         // pengguna (bawaan: sampai layar dimatikan, seperti WhatsApp).
         // Picker foto/file tidak dikecualikan dari jeda ini.
         if (pinEnabled() && unlocked && !biometricPromptShowing) {
-            leftAtElapsed = SystemClock.elapsedRealtime();
-            if (lockDelayMinutes() == 0) unlocked = false;
+            if (lockDelayMinutes() == 0) {
+                unlocked = false;
+                clearLockSession(true);
+            } else {
+                leftAtElapsed = SystemClock.elapsedRealtime();
+                screenOffSinceLeft = false;
+                persistLockSession();
+            }
         }
     }
 
@@ -2154,16 +2218,17 @@ public class MainActivity extends Activity {
                 unlocked = false;
                 buildLock();
             } else {
-                leftAtElapsed = 0;
-                screenOffSinceLeft = false;
+                clearLockSession(true);
             }
             return;
         }
+        if (screenOffPending || (prefs != null
+                && prefs.getBoolean("lock_screen_off", false)))
+            screenOffSinceLeft = true;
         if (lockDueNow()) unlocked = false;
         if (unlocked) {
             // Kembali dalam jeda: langsung terbuka, tanpa PIN/sidik jari.
-            leftAtElapsed = 0;
-            screenOffSinceLeft = false;
+            clearLockSession(true);
         }
         if (data != null && pinEnabled() && !unlocked && !lockScreenShowing)
             buildLock();
@@ -2177,8 +2242,7 @@ public class MainActivity extends Activity {
     void unlockSuccess() {
         unlocked = true;
         lockScreenShowing = false;
-        leftAtElapsed = 0;
-        screenOffSinceLeft = false;
+        clearLockSession(false);
         try {
             data.put("pinFails", 0);
             data.put("pinLockUntil", 0); data.put("pinLockElapsed", 0); data.put("pinLockWait", 0);
@@ -3997,6 +4061,20 @@ public class MainActivity extends Activity {
         drawer.addView(drawerTop);
         makeControl(profile, t("Profil, buka akun online"), false);
         drawer.addView(profile);
+        if (session != null) {
+            Button profileDelete = btn(t("Hapus akun"),
+                    Color.rgb(153, 27, 27), Color.WHITE);
+            profileDelete.setContentDescription(t("Hapus akun"));
+            LinearLayout.LayoutParams pdLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+            pdLp.setMargins(0, dp(10), 0, 0);
+            profileDelete.setLayoutParams(pdLp);
+            profileDelete.setOnClickListener(v -> {
+                closeDrawer(true);
+                dialogHapusAkun();
+            });
+            drawer.addView(profileDelete);
+        }
 
         TextView menuLabel = tv(t("MENU"), 11, FAINT, true);
         menuLabel.setLetterSpacing(0.14f);
@@ -6032,6 +6110,9 @@ public class MainActivity extends Activity {
         copy.remove("pinFails"); copy.remove("pinLockUntil");
         copy.remove("pinLockElapsed"); copy.remove("pinLockWait");
         copy.remove("lockDelayMinutes");
+        copy.remove("lockLeftElapsed"); copy.remove("lockBootCount");
+        copy.remove("lockScreenOff"); copy.remove("language");
+        copy.remove("currency"); copy.remove("currencyManual");
         // Session online + meta sinkron + token tidak pernah ikut backup.
         copy.remove("session"); copy.remove("access_token");
         copy.remove("refresh_token"); copy.remove("syncMeta");
@@ -6124,6 +6205,9 @@ public class MainActivity extends Activity {
                                 if (data.has(k)) restored.put(k, data.opt(k));
                                 else restored.remove(k);
                             }
+                            restored.remove("lockLeftElapsed");
+                            restored.remove("lockBootCount");
+                            restored.remove("lockScreenOff");
                             data = restored;
                             normalizeData();
                             applyPalette();
@@ -6177,10 +6261,13 @@ public class MainActivity extends Activity {
 
         // 1) Kunci PIN & sidik jari paling atas, di atas tema.
         Button pinBtn = btn(pinEnabled()
-                ? t("Kunci PIN aktif — ubah di Privasi")
+                ? t("Kunci PIN aktif. Ubah di Privasi")
                 : t("Buat kunci PIN & sidik jari"), CARD2, TEXT);
+        pinBtn.setSingleLine(false);
+        pinBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         pinBtn.setLayoutParams(plp2);
         pinBtn.setOnClickListener(v -> {
             if (holder[0] != null) holder[0].dismiss();
@@ -6188,107 +6275,21 @@ public class MainActivity extends Activity {
         });
         box.addView(pinBtn);
 
-        // Bahasa antarmuka: tersimpan lokal, tidak mengubah data/sinkron.
-        TextView langLabel = tv(t("Bahasa"), 14, TEXT, true);
-        LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        langLp.setMargins(0, dp(18), 0, dp(2));
-        langLabel.setLayoutParams(langLp);
-        box.addView(langLabel);
-        String[] langCodes = {"id", "en", "ms", "es"};
-        int langSel = 0;
-        for (int i = 0; i < langCodes.length; i++)
-            if (langCodes[i].equals(languageCode())) langSel = i;
-        box.addView(chipRow(new String[]{"Indonesia", "English",
-                        "Melayu", "Español"}, langSel, idx -> {
-            try {
-                data.put("language", langCodes[idx]);
-                // Mata uang mengikuti saran bahasa, kecuali pengguna
-                // sudah memilih mata uang manual.
-                if (!data.optBoolean("currencyManual", false))
-                    data.put("currency",
-                            Money.suggestedForLanguage(langCodes[idx]));
-            } catch (Exception ignored) {}
-            I18n.setLanguage(langCodes[idx]);
-            reopen.run();
-        }, 42, 12.5f));
-
-        // Mata uang: simbol saja, nominal tetap tanpa konversi kurs.
-        TextView currencyLabel = tv(t("Mata uang"), 14, TEXT, true);
-        LinearLayout.LayoutParams curLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        curLp.setMargins(0, dp(14), 0, dp(2));
-        currencyLabel.setLayoutParams(curLp);
-        box.addView(currencyLabel);
-        box.addView(tv(t("Hanya simbol dan format angka yang berubah. ")
-                + t("Nominal saldo, transaksi, dan tabungan tetap sama, ")
-                + t("tidak dikonversi kurs. Contoh: ")
-                + Money.format(currencyCode(), 12000, false) + ".",
-                12.5f, MUTED, false));
-        String[] currencyCodes = Money.codes();
-        String[] currencyItems = new String[currencyCodes.length];
-        int currencySel = 0;
-        for (int i = 0; i < currencyCodes.length; i++) {
-            currencyItems[i] = currencyCodes[i] + " · "
-                    + Money.format(currencyCodes[i], 12000, false);
-            if (currencyCodes[i].equals(currencyCode())) currencySel = i;
-        }
-        Spinner currencySpinner = spinner(currencyItems,
-                currencyItems[currencySel]);
-        currencySpinner.setContentDescription(t("Pilih mata uang"));
-        LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(
+        // Jeda kunci ringkasan; pilihan lengkapnya di Privasi.
+        // Teks dua baris, tinggi mengikuti isi, tanpa tanda pisah.
+        Button lockBtn = btn(t("Jeda kunci\n")
+                + lockDelayLabel(lockDelayMinutes())
+                + t("\nUbah di Privasi"), CARD2, TEXT);
+        lockBtn.setSingleLine(false);
+        lockBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        lockBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        lockBtn.setLineSpacing(0, 1.15f);
+        lockBtn.setContentDescription(t("Jeda kunci, ")
+                + lockDelayLabel(lockDelayMinutes())
+                + t(". Ubah di Privasi"));
+        LinearLayout.LayoutParams lockLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        spinLp.setMargins(0, dp(6), 0, dp(2));
-        currencySpinner.setLayoutParams(spinLp);
-        box.addView(currencySpinner);
-        final int[] currencyInitial = {currencySel};
-        currencySpinner.setOnItemSelectedListener(
-                new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(
-                    android.widget.AdapterView<?> parent, View view,
-                    int position, long id) {
-                if (position == currencyInitial[0]) return;
-                try {
-                    data.put("currency", currencyCodes[position]);
-                    data.put("currencyManual", true);
-                } catch (Exception ignored) {}
-                reopen.run();
-            }
-            @Override public void onNothingSelected(
-                    android.widget.AdapterView<?> parent) {}
-        });
-        if (data.optBoolean("currencyManual", false)) {
-            Button followLang = btn(t("Ikuti bahasa") + " ("
-                    + Money.suggestedForLanguage(languageCode()) + ")",
-                    CARD2, TEXT);
-            LinearLayout.LayoutParams followLp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-            followLp.setMargins(0, dp(6), 0, 0);
-            followLang.setLayoutParams(followLp);
-            box.addView(followLang);
-            followLang.setOnClickListener(v -> {
-                try {
-                    data.put("currencyManual", false);
-                    data.put("currency",
-                            Money.suggestedForLanguage(languageCode()));
-                } catch (Exception ignored) {}
-                reopen.run();
-            });
-        } else {
-            box.addView(tv(t("Mata uang mengikuti bahasa. Pilih manual di atas bila mau beda."),
-                    12, MUTED, false));
-        }
-
-        // Jeda kunci ringkasan; pilihan lengkapnya di Privasi.
-        Button lockBtn = btn(t("Jeda kunci: ")
-                + lockDelayLabel(lockDelayMinutes())
-                + t(" — ubah di Privasi"), CARD2, TEXT);
-        LinearLayout.LayoutParams lockLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         lockLp.setMargins(0, dp(14), 0, 0);
         lockBtn.setLayoutParams(lockLp);
         lockBtn.setOnClickListener(v -> {
@@ -6486,8 +6487,7 @@ public class MainActivity extends Activity {
             lockNow.setOnClickListener(v -> {
                 if (holder[0] != null) holder[0].dismiss();
                 unlocked = false;
-                leftAtElapsed = 0;
-                screenOffSinceLeft = false;
+                clearLockSession(true);
                 buildLock();
             });
             box.addView(lockNow);
@@ -6645,6 +6645,7 @@ public class MainActivity extends Activity {
                         data.put("pinFails", 0);
                         data.put("pinLockUntil", 0); data.put("pinLockElapsed", 0); data.put("pinLockWait", 0);
                     } catch (Exception ignored) {}
+                    clearLockSession(false);
                     save();
                     styleWindow();
                     offDialog.dismiss();

@@ -108,8 +108,9 @@ PIN 4–8 angka + sidik jari sekali sentuh (PIN cadangan). Di menu
 **Privasi** ada **Jeda kunci**: *Sampai layar dimatikan* (default),
 *Langsung*, *1 menit*, *5 menit*, *30 menit*. Keluar aplikasi lalu
 masuk lagi dalam jeda itu langsung terbuka tanpa PIN/sidik jari;
-begitu layar dimatikan/dikunci aplikasi selalu terkunci lagi. Proses
-aplikasi yang mati juga selalu mulai terkunci. Ada tombol **Kunci
+begitu layar dimatikan/dikunci aplikasi selalu terkunci lagi. Menutup aplikasi lalu
+membuka lagi dalam jeda tetap terbuka. Layar dimatikan, HP restart,
+atau jeda lewat selalu mengunci lagi. Ada tombol **Kunci
 sekarang**. 5x PIN salah = tunggu 30 detik, naik sampai maksimal
 5 menit. PIN tidak disimpan sebagai teks biasa, hanya hash PBKDF2 +
 salt di HP ini.
@@ -170,7 +171,7 @@ clipboard juga tetap rahasia.
 
 ### Backend sendiri (self-host) & hapus akun
 
-- **Hapus akun tinggal pencet.** Di menu Login & sinkron online ada
+- **Hapus akun tinggal pencet.** Di profil menu hamburger dan menu Login & sinkron online ada
   tombol merah **Hapus akun**. Pencet, baca peringatan, masukkan
   password sekali, lalu pencet **Hapus permanen** (atau **Batal**).
   Akun dan semua data online terhapus permanen dari server tanpa
@@ -208,8 +209,7 @@ clipboard juga tetap rahasia.
   terikat ke transaksinya; hapus target bisa mengembalikan uang
   terkumpul ke akun pilihan.
 - Menu hamburger dari kanan: profil + status online, Login & sinkron
-  online, Setting (PIN, jeda kunci, tema
-  Sistem/Gelap/Terang, ukuran font slider 85–125%), Kelola akun, Asisten WhatsApp, Backup & pulihkan, Privasi, About.
+  online, Setting hanya Kunci PIN dan sidik jari, Jeda kunci, Tema Sistem/Gelap/Terang, dan Ukuran font slider 85 sampai 125 persen, Kelola akun, Asisten WhatsApp, Backup & pulihkan, Privasi, About.
 - Enkripsi data lokal AES-256-GCM (kunci di Android Keystore), backup
   aplikasi dimatikan (`allowBackup=false`). Ikon mata menyembunyikan
   semua nominal.

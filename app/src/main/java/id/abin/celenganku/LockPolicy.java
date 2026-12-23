@@ -7,8 +7,9 @@ package id.abin.celenganku;
  *
  * Pilihan jeda (menit): -1 = sampai layar dimatikan (bawaan, persis
  * permintaan "keluar aplikasi lalu tidak mematikan layar tetap bisa
- * kebuka"), 0 = langsung, 1, 5, 30. Proses aplikasi yang mati selalu
- * mulai terkunci karena keadaan terbuka hanya di memori.
+ * kebuka"), 0 = langsung, 1, 5, 30. Sesi jeda tersimpan terenkripsi
+ * supaya menutup aplikasi dalam jeda tetap terbuka; layar mati,
+ * HP restart, atau jeda lewat tetap mengunci.
  * Logika murni tanpa Android supaya bisa diuji di JVM lokal.
  */
 final class LockPolicy {

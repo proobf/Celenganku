@@ -1,15 +1,9 @@
 package id.abin.celenganku;
 
 /**
- * Mata uang tampilan: HANYA simbol dan format pemisah ribuan yang
- * berubah. Nominal tersimpan selalu bilangan bulat satuan utuh
- * (long, 0 desimal) dan TIDAK pernah dikonversi kurs saat mata uang
- * diganti: Rp 12.000 menjadi $12,000, bukan hasil tukar.
- *
- * Parser ketat mengikuti format mata uang terpilih: pemisah ribuan
- * harus berkelompok benar (mis. 12.000 untuk IDR, 12,000 untuk USD),
- * dan bagian desimal ditolak jelas (bukan dibuang diam-diam) karena
- * nominal aplikasi ini satuan utuh. Logika murni tanpa Android.
+ * Mata uang Celenganku khusus Rupiah Indonesia. Nominal tersimpan
+ * bilangan bulat satuan utuh (long, 0 desimal), pemisah ribuan titik,
+ * desimal koma ditolak jelas. Logika murni tanpa Android.
  */
 final class Money {
     private Money() {}
@@ -21,19 +15,6 @@ final class Money {
     // kode, simbol, pemisah ribuan, pemisah desimal, simbol di belakang
     private static final String[][] CURRENCIES = {
             {"IDR", "Rp", ".", ",", ""},
-            {"USD", "$", ",", ".", ""},
-            {"SGD", "S$", ",", ".", ""},
-            {"MYR", "RM", ",", ".", ""},
-            {"EUR", "€", ".", ",", ""},
-            {"JPY", "¥", ",", ".", ""},
-            {"GBP", "£", ",", ".", ""},
-            {"AUD", "A$", ",", ".", ""},
-            {"CNY", "CN¥", ",", ".", ""},
-            {"THB", "฿", ",", ".", ""},
-            {"PHP", "₱", ",", ".", ""},
-            {"VND", "₫", ".", ",", "suffix"},
-            {"KRW", "₩", ",", ".", ""},
-            {"SAR", "ر.س", ",", ".", ""},
     };
 
     static String[] codes() {
@@ -70,17 +51,8 @@ final class Money {
         return rowOrDefault(code)[3].charAt(0);
     }
 
-    /** Mata uang saran mengikuti bahasa antarmuka. */
-    static String suggestedForLanguage(String language) {
-        if (language == null) return "IDR";
-        switch (language) {
-            case "ms": return "MYR";
-            case "en": return "USD";
-            case "es": return "EUR";
-            case "id":
-            default: return "IDR";
-        }
-    }
+    /** Celenganku khusus Rupiah. */
+    static String suggestedForLanguage(String language) { return "IDR"; }
 
     /** Kelompokkan digit dengan pemisah ribuan mata uang. */
     static String group(String code, long absValue) {
@@ -110,7 +82,7 @@ final class Money {
     }
 
     private static boolean needsSpace(String symbol) {
-        // Rp/RM/SAR dibaca lebih enak dengan spasi; $/€/¥ menempel.
+        // Rp dibaca lebih enak dengan spasi.
         return symbol.length() > 1
                 && Character.isLetter(symbol.charAt(0));
     }
@@ -119,7 +91,7 @@ final class Money {
      * Parse masukan nominal satuan utuh secara ketat.
      * Mengembalikan 0 untuk kosong, INVALID (atau -INVALID) untuk
      * masukan tidak valid/terlalu besar/desimal, selain itu nilainya.
-     * Simbol/kode mata uang di depan (atau ₫ di belakang) boleh ikut
+     * Simbol/kode Rupiah di depan boleh ikut
      * tertempel dari salinan teks.
      */
     static long parse(String code, String rawInput) {
@@ -191,7 +163,7 @@ final class Money {
         return rawInput.indexOf(decimalSep(code)) >= 0;
     }
 
-    /** Contoh format benar untuk pesan bantuan, mis. 12.000 / 12,000. */
+    /** Contoh format benar untuk pesan bantuan, mis. 12.000. */
     static String example(String code) {
         return group(code, 12000);
     }
