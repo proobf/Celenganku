@@ -1,25 +1,33 @@
-# Celenganku 1.0
+# Celenganku 1.0 🐷
 
-Tracker uang Android offline-first yang ringan (APK sekitar 208 KB), dibuat agar HP lama tidak lemot.
+Tracker uang Android yang ringan buat HP lama — catat cepat, offline jalan, online nyambung. APK hanya sekitar 205 KB, Android 8.0 ke atas.
+
+Saya menggunakan sedikit bantuan dari asisten saya untuk mengembangkan aplikasi ini, dan saya ingin memperingan pengguna agar perangkat tidak lemot dan lag. © 2026 Abin.
 
 ## Fitur utama
-- Catat transaksi keluar/masuk, tabungan target, banyak akun.
-- Menu bawah: Beranda, Transaksi, +, Akun, Tabungan. Halaman Akun grid 2 kolom tanpa geser samping.
+- Catat transaksi masuk/keluar, tabungan target, dan banyak akun (Tunai, BRI, ShopeePay, GoPay, SeaBank, Bank Jago, PayPal, bisa tambah sendiri).
+- Menu bawah: Beranda, Transaksi, +, Akun, Tabungan.
 - Pilihan cepat kategori dan akun di form transaksi, lengkap ikon; tambah kategori dan akun baru langsung dari form.
-- Tahan lalu geser kiri transaksi, konfirmasi yakin hapus, lalu Urungkan bila perlu; titik Catatan transaksi/Tabungan bisa digeser.
-- Offline-first: catat manual tanpa internet, sinkron online menyusul. Login email opsional, data tiap akun terpisah dan dijaga RLS.
-- Hubungkan ke Muse pakai QR dari menu Asisten WhatsApp. Token rahasia, hanya kirim ke Muse sendiri.
+- Tahan lalu geser kiri transaksi untuk hapus, ada konfirmasi yakin hapus dan tombol Urungkan; titik Catatan transaksi/Tabungan bisa digeser.
+- Offline-first: catat manual tanpa internet kapan pun, sinkron online menyusul saat jaringan ada. Login email opsional; data tiap akun terpisah dan dijaga Row Level Security.
+- Hubungkan ke Muse pakai QR dari menu Asisten WhatsApp, jadi transaksi bisa dicatat lewat chat lalu muncul di HP. Token QR itu rahasia seperti password — hanya kirim ke Muse kamu sendiri.
 - Kunci PIN/sidik jari seperti WhatsApp: keluar aplikasi selagi layar menyala tetap terbuka sesuai jeda pilihan; layar dimatikan mengunci lagi.
-- 4 bahasa penuh: Indonesia, English, Melayu, Español.
-- Mata uang IDR, USD, SGD, MYR, EUR, JPY, GBP, AUD, CNY, THB, PHP, VND, KRW, SAR. Simbol saja, nominal tetap, tanpa konversi kurs.
+- Bahasa Indonesia dan Rupiah (Rp), khusus untuk pengguna Indonesia.
 
-## Install
-Download `Celenganku-1.0.apk`, izinkan install aplikasi tidak dikenal sekali, lalu buka. Update menimpa versi uji sebelumnya tanpa hapus data bila tanda tangan sama.
+## Cara install
+1. Download `Celenganku-1.0.apk` dari aset release ini.
+2. Buka file-nya dari notifikasi unduhan atau aplikasi Files.
+3. Kalau muncul "Install unknown apps / Instal aplikasi tidak dikenal", tap Settings/Setelan, nyalakan "Allow from this source / Izinkan dari sumber ini", lalu kembali.
+4. Tap Install/Instal. Kalau Play Protect memperingatkan karena aplikasi belum dari Play Store, tap More details/Detail selengkapnya lalu Install anyway/Tetap instal.
+5. Buka aplikasinya. Tanpa daftar pun semua fitur lokal langsung jalan.
 
-## Catatan jujur
-- Belum rilis Play Store; APK sideload debug-signed.
-- Backend online bawaan adalah project Supabase Free bersama; belum ada hapus akun online dari aplikasi. Bisa self-host dengan mengganti SyncConfig.
-- Foto tabungan, PIN, sidik jari, tema/font, bahasa, dan mata uang tetap lokal.
-- Khusus dialog QR screenshot diizinkan untuk dikirim hanya ke Muse sendiri; layar saldo/akun online lain tetap FLAG_SECURE dan perlindungan pulih setelah dialog ditutup.
+Update versi berikutnya cukup install menimpa versi lama tanpa uninstall — data, PIN, dan login online tetap ada selama tanda tangannya sama.
+
+## Privasi & catatan jujur
+- Tanpa login, tidak ada data yang dikirim ke mana pun; data lokal terenkripsi AES-256 di HP.
+- Kalau login, yang disinkronkan hanya akun, transaksi, tabungan (tanpa foto), dan kategori kustom. PIN, sidik jari, foto tabungan, tema/font tetap lokal.
+- Backend online bawaan adalah project Supabase Free bersama; belum ada hapus akun online dari aplikasi. Bisa self-host dari kode sumber dengan mengganti SyncConfig.
+- Khusus dialog QR, screenshot diizinkan agar QR bisa dikirim ke Muse kamu sendiri; layar saldo/akun online lain tetap dilindungi FLAG_SECURE.
+- Belum rilis di Play Store; APK ini sideload dan ditandatangani kunci debug.
 
 Lisensi MIT.

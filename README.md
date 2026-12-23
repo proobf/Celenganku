@@ -39,7 +39,7 @@ muncul di aplikasi dan saldo ikut berubah.
 - **Aman di HP** — kunci PIN + sidik jari seperti WhatsApp, data lokal
   terenkripsi AES-256-GCM, backup terenkripsi password.
 - **Nyaman dipakai** — tema Sistem/Gelap/Terang, ukuran font slider,
-  4 bahasa, banyak mata uang, aksesibilitas TalkBack, target sentuh
+  Bahasa Indonesia, Rupiah, aksesibilitas TalkBack, target sentuh
   ≥48dp.
 
 ## Fitur utama
@@ -52,7 +52,7 @@ muncul di aplikasi dan saldo ikut berubah.
 | ☁️ Sinkron online | Opsional lewat Supabase; offline tetap bisa, konflik tidak ditimpa diam-diam |
 | 🤖 Asisten WhatsApp/Muse | Hubungkan pakai QR rahasia; asisten bisa mencatat dan membaca saldo sesuai izin token |
 | 🔐 Kunci aplikasi | PIN 4–8 angka + sidik jari, jeda kunci seperti WhatsApp |
-| 🌍 Bahasa & mata uang | Indonesia, English, Melayu, Español; simbol mata uang berubah, nominal tetap |
+| 🇮🇩 Bahasa & mata uang | Bahasa Indonesia dan Rupiah (Rp) |
 | 💾 Backup | Export/import file terenkripsi password, tanpa izin storage |
 
 ## Mulai cepat
@@ -68,8 +68,8 @@ muncul di aplikasi dan saldo ikut berubah.
    **Hubungkan ke Muse pakai QR**, lalu kirim QR/token rahasia itu
    **hanya ke Muse kamu sendiri**.
 
-Detail lengkapnya ada di bagian-bagian di bawah: install, bahasa &
-mata uang, kunci aplikasi, login & sinkron, QR Muse, fitur lokal,
+Detail lengkapnya ada di bagian-bagian di bawah: install, kunci
+aplikasi, login & sinkron, QR Muse, fitur lokal,
 privasi, dan build ulang.
 
 Kode sumber berlisensi MIT (lihat [`LICENSE`](LICENSE)).
@@ -97,27 +97,8 @@ Store** — untuk Play Store perlu kunci rilis sendiri dan AAB.
 
 ## Bahasa & mata uang
 
-Di menu **Setting**:
-
-- **Bahasa**: Indonesia, English, Melayu, Español. Semua menu, tombol,
-  dialog, peringatan, dan teks bantuan ikut berubah. Pilihan tersimpan
-  lokal di HP, tidak mengubah data dan tidak disinkronkan. Default awal
-  mengikuti bahasa perangkat bila termasuk empat bahasa itu, selain itu
-  Indonesia. Nama kategori/akun bawaan yang sudah tersimpan sebagai data
-  tidak diubah paksa; hanya label tampilnya yang mengikuti bahasa,
-  sedangkan kategori/akun buatanmu dan catatan tulisanmu tampil apa
-  adanya.
-- **Mata uang**: IDR, USD, SGD, MYR, EUR, JPY, GBP, AUD, CNY, THB, PHP,
-  VND, KRW, SAR. **Simbol saja, nominal tetap**: hanya simbol dan format
-  pemisah ribuan yang berubah, nominal saldo/transaksi/tabungan tidak
-  dikonversi kurs dan tidak berubah. Nominal adalah bilangan bulat
-  (0 desimal) di semua mata uang; input desimal ditolak dengan pesan
-  jelas, bukan dibuang diam-diam.
-- Mata uang disarankan mengikuti bahasa (Indonesia→IDR, Melayu→MYR,
-  English→USD, Español→EUR; pilihan lain seperti SGD/GBP/AUD tetap
-  ada). Saat bahasa diganti, mata uang mengikuti saran bahasa kecuali
-  kamu sudah memilih mata uang manual; tombol **Ikuti bahasa**
-  mengembalikan ke saran bahasa.
+Celenganku di GitHub ini khusus untuk pengguna Indonesia: tampilannya
+Bahasa Indonesia dan nominalnya Rupiah (Rp).
 
 ## Kunci aplikasi (jeda seperti WhatsApp)
 
@@ -155,8 +136,8 @@ tidak bisa membaca datamu.
   itu masuk lagi di aplikasi.
 - **Yang disinkronkan hanya** akun (nama + saldo awal), transaksi,
   tabungan (tanpa foto), dan kategori kustom + penanda kategori yang
-  dihapus. PIN/hash/salt, sidik jari, foto tabungan, tema/font, bahasa,
-  mata uang, jeda kunci, sembunyikan saldo, email sebagai data, sesi
+  dihapus. PIN/hash/salt, sidik jari, foto tabungan, tema/font,
+  jeda kunci, sembunyikan saldo, email sebagai data, sesi
   login, password, dan token asisten asli **tidak pernah dikirim**.
 - **Pertama kali login / konflik / ganti akun**: aplikasi tidak menimpa
   diam-diam. Kalau data HP dan data online sama-sama ada atau berubah
@@ -220,7 +201,7 @@ clipboard juga tetap rahasia.
   terikat ke transaksinya; hapus target bisa mengembalikan uang
   terkumpul ke akun pilihan.
 - Menu hamburger dari kanan: profil + status online, Login & sinkron
-  online, Setting (PIN, bahasa, mata uang, jeda kunci, tema
+  online, Setting (PIN, jeda kunci, tema
   Sistem/Gelap/Terang, ukuran font slider 85–125%), Kelola akun, Asisten WhatsApp, Backup & pulihkan, Privasi, About.
 - Enkripsi data lokal AES-256-GCM (kunci di Android Keystore), backup
   aplikasi dimatikan (`allowBackup=false`). Ikon mata menyembunyikan
