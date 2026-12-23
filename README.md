@@ -38,7 +38,7 @@ muncul di aplikasi dan saldo ikut berubah.
   terpisah dan dijaga Row Level Security.
 - **Bisa dicatat asisten** — hubungkan Muse pakai QR, lalu catat lewat
   chat/WhatsApp tanpa membuka aplikasi.
-- **Aman di HP** — kunci PIN + sidik jari seperti WhatsApp, data lokal
+- **Aman di HP** — kunci PIN + sidik jari, data lokal
   terenkripsi AES-256-GCM, backup terenkripsi password.
 - **Nyaman dipakai** — tema Sistem/Gelap/Terang, ukuran font slider,
   Bahasa Indonesia, Rupiah, aksesibilitas TalkBack, target sentuh
@@ -53,9 +53,11 @@ muncul di aplikasi dan saldo ikut berubah.
 | 🐷 Target tabungan | Banyak target, setor/tarik terikat transaksi, progress, foto barang opsional |
 | ☁️ Sinkron online | Opsional lewat Supabase; offline tetap bisa, konflik tidak ditimpa diam-diam |
 | 🤖 Asisten WhatsApp/Muse | Hubungkan pakai QR rahasia; asisten bisa mencatat dan membaca saldo sesuai izin token |
-| 🔐 Kunci aplikasi | PIN 4–8 angka + sidik jari, jeda kunci seperti WhatsApp |
+| 🔐 Kunci aplikasi | PIN 4–8 angka + sidik jari, jeda kunci |
 | 🇮🇩 Bahasa & mata uang | Bahasa Indonesia dan Rupiah (Rp) |
-| 💾 Backup | Export/import file terenkripsi password, tanpa izin storage |
+| ⚙️ Setting | Kunci PIN dan sidik jari, jeda kunci, tema, ukuran huruf |
+| 🗑️ Hapus akun | Hapus akun online tinggal pencet, data di HP tetap ada |
+| 💾 Backup | Simpan atau pulihkan data lewat file terenkripsi password |
 
 ## Mulai cepat
 
@@ -107,10 +109,15 @@ Bahasa Indonesia dan nominalnya Rupiah (Rp).
 PIN 4–8 angka + sidik jari sekali sentuh (PIN cadangan). Di menu
 **Privasi** ada **Jeda kunci**: *Sampai layar dimatikan* (default),
 *Langsung*, *1 menit*, *5 menit*, *30 menit*. Keluar aplikasi lalu
-masuk lagi dalam jeda itu langsung terbuka tanpa PIN/sidik jari;
-begitu layar dimatikan/dikunci aplikasi selalu terkunci lagi. Menutup aplikasi lalu
-membuka lagi dalam jeda tetap terbuka. Layar dimatikan, HP restart,
-atau jeda lewat selalu mengunci lagi. Ada tombol **Kunci
+masuk lagi dalam jeda itu langsung terbuka tanpa PIN/sidik jari.
+Khusus *Sampai layar dimatikan*: selama layar HP masih menyala,
+menutup aplikasi, membuka aplikasi lain, lalu membuka Celenganku
+lagi tidak meminta PIN/sidik jari. PIN/sidik jari baru diminta
+sesudah layar dimatikan/dikunci, HP restart, atau jeda menit lewat.
+Catatan jujur: bila proses aplikasi sudah benar-benar dibunuh
+Android sebelum layar dimatikan, Android tidak memberi riwayat
+layar mati ke aplikasi ringan ini, jadi pada kasus itu layar mati
+bisa tidak tercatat. Ada tombol **Kunci
 sekarang**. 5x PIN salah = tunggu 30 detik, naik sampai maksimal
 5 menit. PIN tidak disimpan sebagai teks biasa, hanya hash PBKDF2 +
 salt di HP ini.

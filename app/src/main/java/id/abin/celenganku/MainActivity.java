@@ -198,13 +198,15 @@ public class MainActivity extends Activity {
     float fontScale = 1f;
     boolean unlocked = true;
     boolean lockScreenShowing = false;
-    // Jeda kunci ala WhatsApp: waktu ditinggalkan (elapsedRealtime),
+    // Jeda kunci: waktu ditinggalkan (elapsedRealtime),
     // layar sempat mati, dan receiver ACTION_SCREEN_OFF dinamis.
     long leftAtElapsed = 0;
     boolean screenOffSinceLeft = false;
+    boolean wasStopped = false;
     static BroadcastReceiver screenOffReceiver;
     static boolean screenOffReceiverRegistered = false;
     static volatile boolean screenOffPending = false;
+    static java.lang.ref.WeakReference<MainActivity> currentActivity;
     boolean biometricPromptShowing = false;
     boolean loadError = false;
     ScrollView drawerScroll;
@@ -606,8 +608,8 @@ public class MainActivity extends Activity {
             data.put("pinLockElapsed", 0);
             data.put("pinLockWait", 0);
         } catch (Exception ignored) {}
-        clearLockSession(false);
         save();
+        establishLockSession();
     }
 
     boolean checkPin(String pin) {
@@ -1573,6 +1575,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        currentActivity = new java.lang.ref.WeakReference<>(this);
         registerScreenOffReceiver();
         if (savedInstanceState != null) {
             selectedAccount = savedInstanceState.getString("selectedAccount", "Semua akun");
@@ -1996,23 +1999,65 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return -1; }
     }
 
+    // Sesi terbuka persisten (hanya flag + waktu, bukan data keuangan):
+    // dibuat sejak PIN/sidik jari berhasil, bukan baru saat aplikasi
+    // ditinggalkan. Jadi close/recents/ganti aplikasi, bahkan proses
+    // dibunuh Android selagi layar hidup, tidak meminta PIN lagi pada
+    // jeda "Sampai layar dimatikan". Sesi gugur hanya oleh layar mati,
+    // HP restart, jeda menit lewat, "Langsung", atau Kunci sekarang.
+    // Batas jujur: bila proses sudah benar-benar dibunuh SEBELUM layar
+    // dimatikan, Android tidak memberi riwayat layar mati ke aplikasi
+    // tanpa layanan latar berat, jadi layar mati sesudah itu bisa
+    // tidak tercatat. Itu batas platform, bukan janji mutlak.
+    void establishLockSession() {
+        screenOffSinceLeft = false;
+        screenOffPending = false;
+        leftAtElapsed = 0;
+        if (prefs == null) return;
+        if (!pinEnabled() || lockDelayMinutes() == 0) {
+            prefs.edit().putBoolean("lock_session_valid", false)
+                    .putBoolean("lock_screen_off", false).commit();
+            return;
+        }
+        if (prefs.getBoolean("lock_session_valid", false)
+                && !prefs.getBoolean("lock_screen_off", false)
+                && prefs.getLong("lock_session_left_elapsed", 0) == 0
+                && prefs.getInt("lock_session_boot", -2) == bootCount())
+            return;
+        prefs.edit()
+                .putBoolean("lock_session_valid", true)
+                .putBoolean("lock_screen_off", false)
+                .putInt("lock_session_boot", bootCount())
+                .putLong("lock_session_unlocked_elapsed",
+                        SystemClock.elapsedRealtime())
+                .putLong("lock_session_left_elapsed", 0)
+                .commit();
+    }
+
+    /** Catat ditinggalkan tanpa menggugurkan sesi (layar masih hidup). */
     void persistLockSession() {
-        if (data == null) return;
-        try {
-            data.put("lockLeftElapsed", leftAtElapsed);
-            data.put("lockBootCount", bootCount());
-            data.put("lockScreenOff", screenOffSinceLeft);
-        } catch (Exception ignored) {}
-        if (prefs != null) prefs.edit()
-                .putBoolean("lock_screen_off", screenOffSinceLeft).commit();
-        save();
+        if (prefs == null || !pinEnabled()) return;
+        if (lockDelayMinutes() == 0) { clearLockSession(false); return; }
+        boolean screenOff = screenOffSinceLeft || screenOffPending
+                || prefs.getBoolean("lock_screen_off", false);
+        prefs.edit()
+                .putBoolean("lock_session_valid", !screenOff)
+                .putBoolean("lock_screen_off", screenOff)
+                .putInt("lock_session_boot", bootCount())
+                .putLong("lock_session_left_elapsed", leftAtElapsed)
+                .commit();
     }
 
     void clearLockSession(boolean persist) {
         leftAtElapsed = 0;
         screenOffSinceLeft = false;
         screenOffPending = false;
-        if (prefs != null) prefs.edit().remove("lock_screen_off").commit();
+        if (prefs != null) prefs.edit()
+                .putBoolean("lock_session_valid", false)
+                .remove("lock_screen_off")
+                .remove("lock_session_boot")
+                .remove("lock_session_unlocked_elapsed")
+                .remove("lock_session_left_elapsed").commit();
         boolean had = data != null && (data.has("lockLeftElapsed")
                 || data.has("lockBootCount") || data.has("lockScreenOff"));
         if (data != null) {
@@ -2030,24 +2075,53 @@ public class MainActivity extends Activity {
             clearLockSession(false);
             return true;
         }
-        if (data == null || !data.has("lockLeftElapsed")) return false;
-        leftAtElapsed = data.optLong("lockLeftElapsed", 0);
-        screenOffSinceLeft = data.optBoolean("lockScreenOff", false)
-                || screenOffPending
-                || (prefs != null && prefs.getBoolean("lock_screen_off", false));
-        int savedBoot = data.optInt("lockBootCount", -2);
+        if (lockDelayMinutes() == 0) {
+            clearLockSession(false);
+            return false;
+        }
+        if (prefs == null) return false;
+        boolean valid = prefs.getBoolean("lock_session_valid", false);
+        long unlockedElapsed =
+                prefs.getLong("lock_session_unlocked_elapsed", 0);
+        leftAtElapsed = prefs.getLong("lock_session_left_elapsed", 0);
+        int savedBoot = prefs.getInt("lock_session_boot", -2);
+        screenOffSinceLeft = screenOffPending
+                || prefs.getBoolean("lock_screen_off", false);
+        // Migrasi sesi versi lama (terenkripsi di data): hanya bila
+        // belum ada sesi baru dan layar belum pernah mati.
+        if (!valid && data != null && data.has("lockLeftElapsed")
+                && !data.optBoolean("lockScreenOff", false)
+                && !screenOffSinceLeft) {
+            valid = true;
+            leftAtElapsed = data.optLong("lockLeftElapsed", 0);
+            unlockedElapsed = leftAtElapsed;
+            savedBoot = data.optInt("lockBootCount", -2);
+        }
         int nowBoot = bootCount();
-        boolean bootChanged = savedBoot >= 0 && nowBoot >= 0
-                && savedBoot != nowBoot;
-        boolean due = bootChanged || leftAtElapsed <= 0
-                || LockPolicy.shouldLock(lockDelayMinutes(), leftAtElapsed,
-                        SystemClock.elapsedRealtime(), screenOffSinceLeft);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        // Restart: boot count berubah, atau elapsedRealtime mundur
+        // (reset sesudah reboot) dibanding waktu sesi dibuat.
+        boolean bootChanged = (savedBoot >= 0 && nowBoot >= 0
+                && savedBoot != nowBoot)
+                || (unlockedElapsed > 0 && nowElapsed < unlockedElapsed)
+                || (leftAtElapsed > 0 && nowElapsed < leftAtElapsed);
+        boolean due = LockPolicy.shouldLock(lockDelayMinutes(),
+                leftAtElapsed, nowElapsed, screenOffSinceLeft,
+                valid, bootChanged);
         if (due) {
             clearLockSession(true);
             return false;
         }
-        // Dalam jeda: langsung terbuka, sesi lama dibersihkan.
-        clearLockSession(true);
+        // Sesi tetap hidup (tidak dibersihkan): close/ganti aplikasi
+        // berikutnya selagi layar hidup tetap tanpa PIN.
+        screenOffSinceLeft = false;
+        prefs.edit().putBoolean("lock_session_valid", true)
+                .putBoolean("lock_screen_off", false)
+                .putInt("lock_session_boot", nowBoot)
+                .putLong("lock_session_unlocked_elapsed",
+                        unlockedElapsed > 0 ? unlockedElapsed : nowElapsed)
+                .putLong("lock_session_left_elapsed", 0).commit();
+        leftAtElapsed = 0;
         return true;
     }
 
@@ -2056,8 +2130,9 @@ public class MainActivity extends Activity {
         if (screenOffReceiverRegistered) return;
         // Receiver tingkat proses (applicationContext) tetap hidup
         // sesudah Activity ditutup selama proses masih ada, jadi
-        // layar mati sesudah close tetap tercatat. Flag sederhana
-        // di prefs, bukan data keuangan.
+        // layar mati sesudah close tetap menggugurkan sesi. Hanya
+        // flag sesi di prefs yang disentuh, tidak menulis data
+        // keuangan dari Activity lama yang mungkin sudah hancur.
         screenOffReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
@@ -2065,14 +2140,14 @@ public class MainActivity extends Activity {
                     try {
                         context.getSharedPreferences("celenganku",
                                 Context.MODE_PRIVATE).edit()
+                                .putBoolean("lock_session_valid", false)
                                 .putBoolean("lock_screen_off", true).commit();
                     } catch (Exception ignored) {}
-                    screenOffSinceLeft = true;
-                    if (pinEnabled()) {
-                        unlocked = false;
-                        if (leftAtElapsed <= 0)
-                            leftAtElapsed = SystemClock.elapsedRealtime();
-                        persistLockSession();
+                    MainActivity a = currentActivity == null
+                            ? null : currentActivity.get();
+                    if (a != null) {
+                        a.screenOffSinceLeft = true;
+                        a.unlocked = false;
                     }
                 }
             }
@@ -2093,12 +2168,15 @@ public class MainActivity extends Activity {
 
     /** true bila jeda kunci sudah lewat / layar sempat mati. */
     boolean lockDueNow() {
-        // Belum pernah ditinggalkan (leftAtElapsed=0) bukan alasan
-        // mengunci di proses yang sedang terbuka.
-        if (leftAtElapsed <= 0 && !screenOffSinceLeft) return false;
-        return pinEnabled() && unlocked && LockPolicy.shouldLock(
-                lockDelayMinutes(), leftAtElapsed,
-                SystemClock.elapsedRealtime(), screenOffSinceLeft);
+        if (!pinEnabled() || !unlocked) return false;
+        boolean screenOff = screenOffSinceLeft || screenOffPending
+                || (prefs != null
+                    && prefs.getBoolean("lock_screen_off", false));
+        if (screenOff) return true;
+        // Di depan / belum ditinggalkan bukan alasan mengunci.
+        if (!wasStopped && leftAtElapsed <= 0) return false;
+        return LockPolicy.shouldLock(lockDelayMinutes(), leftAtElapsed,
+                SystemClock.elapsedRealtime(), false, true, false);
     }
 
     @Override
@@ -2197,10 +2275,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        wasStopped = true;
         unregisterNetworkCallback();
         super.onStop();
         // Catat waktu ditinggalkan; kunci ditentukan jeda pilihan
-        // pengguna (bawaan: sampai layar dimatikan, seperti WhatsApp).
+        // pengguna (bawaan: sampai layar dimatikan).
         // Picker foto/file tidak dikecualikan dari jeda ini.
         if (pinEnabled() && unlocked && !biometricPromptShowing) {
             if (lockDelayMinutes() == 0) {
@@ -2226,17 +2305,21 @@ public class MainActivity extends Activity {
                 unlocked = false;
                 buildLock();
             } else {
-                clearLockSession(true);
+                establishLockSession();
             }
+            wasStopped = false;
             return;
         }
         if (screenOffPending || (prefs != null
                 && prefs.getBoolean("lock_screen_off", false)))
             screenOffSinceLeft = true;
         if (lockDueNow()) unlocked = false;
+        wasStopped = false;
         if (unlocked) {
-            // Kembali dalam jeda: langsung terbuka, tanpa PIN/sidik jari.
-            clearLockSession(true);
+            // Kembali dalam jeda/layar hidup: langsung terbuka tanpa
+            // PIN/sidik jari, sesi persisten diperbarui (bukan dihapus)
+            // supaya close/ganti aplikasi berikutnya juga tanpa PIN.
+            establishLockSession();
         }
         if (data != null && pinEnabled() && !unlocked && !lockScreenShowing)
             buildLock();
@@ -2248,9 +2331,15 @@ public class MainActivity extends Activity {
     }
 
     void unlockSuccess() {
+        if (screenOffPending || screenOffSinceLeft) {
+            unlocked = false;
+            buildLock();
+            return;
+        }
         unlocked = true;
         lockScreenShowing = false;
-        clearLockSession(false);
+        wasStopped = false;
+        establishLockSession();
         try {
             data.put("pinFails", 0);
             data.put("pinLockUntil", 0); data.put("pinLockElapsed", 0); data.put("pinLockWait", 0);
@@ -3955,12 +4044,18 @@ public class MainActivity extends Activity {
         // ---------- drawer / menu hamburger ----------
     View menuRow(String kind, int color, String label, String badge,
                  View.OnClickListener click) {
+        return menuRow(kind, color, label, badge, null, click);
+    }
+
+    View menuRow(String kind, int color, String label, String badge,
+                 String desc, View.OnClickListener click) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(9), dp(8), dp(9));
         row.setMinimumHeight(dp(58));
-        row.setContentDescription(label + (badge == null ? "" : ", " + badge));
+        row.setContentDescription(label + (desc == null ? "" : ", " + desc)
+                + (badge == null ? "" : ", " + badge));
         row.setBackground(ripple(round(Color.TRANSPARENT, 16, 0), 16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -3970,14 +4065,23 @@ public class MainActivity extends Activity {
             row.addView(imageIconCircle(kind.substring(4), color, 40, 27));
         else
             row.addView(iconCircle(kind, color, 40, 22));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
         TextView t = tv(label, 15.5f, click == null ? MUTED : TEXT, false);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(t);
+        if (desc != null) {
+            TextView d = tv(desc, 12, MUTED, false);
+            d.setSingleLine(true);
+            d.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(d);
+        }
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMargins(dp(13), 0, dp(8), 0);
-        t.setLayoutParams(tlp);
-        row.addView(t);
+        texts.setLayoutParams(tlp);
+        row.addView(texts);
         if (badge != null) row.addView(chip(badge, MUTED));
         else {
             IconView chev = new IconView("chevron", FAINT);
@@ -3986,7 +4090,8 @@ public class MainActivity extends Activity {
         }
         if (click != null) {
             row.setClickable(true);
-            makeControl(row, label + (badge == null ? "" : ", " + badge), false);
+            makeControl(row, label + (desc == null ? "" : ", " + desc)
+                    + (badge == null ? "" : ", " + badge), false);
             row.setOnClickListener(click);
         }
         return row;
@@ -4097,18 +4202,25 @@ public class MainActivity extends Activity {
                         : session == null ? null
                         : syncDirty || conflictPending
                                 || accountChoicePending ? t("Perlu sinkron") : t("Online"),
+                t("Simpan online, bisa pindah HP"),
                 v -> { closeDrawer(true); dialogAkunOnline(); }));
                 drawer.addView(menuRow("settings", PURPLE, t("Setting"), null,
+                t("Kunci, tema, ukuran huruf"),
                 v -> { closeDrawer(true); dialogSetting(); }));
         drawer.addView(menuRow("img:ic_bank", TEAL, t("Kelola akun"), null,
+                t("Tambah atau hapus bank dan e-wallet"),
                 v -> { closeDrawer(true); dialogAkun(); }));
         drawer.addView(menuRow("chat", GREEN, t("Asisten WhatsApp"), null,
+                t("Catat uang lewat chat"),
                 v -> { closeDrawer(true); dialogWhatsApp(); }));
         drawer.addView(menuRow("img:ic_semua_akun", TEAL, t("Backup & pulihkan"), null,
+                t("Simpan atau pulihkan data"),
                 v -> { closeDrawer(true); dialogBackup(); }));
         drawer.addView(menuRow("shield", GREEN, t("Privasi"), null,
+                t("Kunci dan keamanan data"),
                 v -> { closeDrawer(true); dialogPrivasi(); }));
         drawer.addView(menuRow("info", GOLD, t("About"), null,
+                t("Tentang aplikasi ini"),
                 v -> { closeDrawer(true); dialogAbout(); }));
 
         View spacer = new View(this);
@@ -6380,6 +6492,7 @@ public class MainActivity extends Activity {
                             loadError = false;
                             unlocked = true;
                             lockScreenShowing = false;
+                            establishLockSession();
                             build();
                             toast(t("Backup dipulihkan"));
                             if (!syncStateLoaded) loadSyncState();
@@ -6456,6 +6569,13 @@ public class MainActivity extends Activity {
             dialogPrivasi();
         });
         box.addView(lockBtn);
+        TextView lockDesc = tv(t("Kapan PIN diminta lagi"), 12, MUTED, false);
+        LinearLayout.LayoutParams ldLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        ldLp.setMargins(dp(4), dp(4), 0, 0);
+        lockDesc.setLayoutParams(ldLp);
+        box.addView(lockDesc);
 
         // 2) Tema, tombolnya dikecilkan sedikit.
         TextView themeLabel = tv(t("Tema"), 14, TEXT, true);
@@ -6464,6 +6584,7 @@ public class MainActivity extends Activity {
         tl.setMargins(0, dp(18), 0, dp(2));
         themeLabel.setLayoutParams(tl);
         box.addView(themeLabel);
+        box.addView(tv(t("Warna tampilan aplikasi"), 12, MUTED, false));
         String[] themeKeys = {"sistem", "gelap", "terang"};
         int themeSel = 0;
         for (int i = 0; i < themeKeys.length; i++)
@@ -6490,6 +6611,7 @@ public class MainActivity extends Activity {
         TextView fontPct = tv(Math.round(fontScale * 100) + "%", 13, MUTED, true);
         fontHead.addView(fontPct);
         box.addView(fontHead);
+        box.addView(tv(t("Besar kecil huruf di aplikasi"), 12, MUTED, false));
         SeekBar fontSlider = new SeekBar(this);
         fontSlider.setMax(40);
         fontSlider.setProgress(Math.max(0, Math.min(40,
@@ -6559,7 +6681,7 @@ public class MainActivity extends Activity {
         box.addView(tv(pinEnabled()
                 ? t("PIN aktif. Jeda kunci: ")
                         + lockDelayLabel(lockDelayMinutes()) + ". "
-                        + t("Layar dimatikan selalu mengunci aplikasi.")
+                        + t("Sesudah layar dimatikan, PIN diminta lagi. ") + t("Kalau mau paling ketat, pilih jeda Langsung.")
                 : t("PIN belum dibuat. Buat PIN biar orang lain tidak bisa membuka tracker ini."),
                 13, MUTED, false));
         Button pinBtn = btn(pinEnabled() ? t("Ubah PIN") : t("Buat PIN"), BLUE, Color.WHITE);
@@ -6608,9 +6730,9 @@ public class MainActivity extends Activity {
             TextView delayLabel = tv(t("\nJeda kunci"), 15, TEXT, true);
             box.addView(delayLabel);
             box.addView(tv(t("Keluar aplikasi lalu masuk lagi dalam jeda ini ")
-                    + t("langsung terbuka tanpa PIN/sidik jari, seperti WhatsApp. ")
-                    + t("Begitu layar dimatikan/dikunci, aplikasi selalu ")
-                    + t("terkunci lagi. Default: sampai layar dimatikan."),
+                    + t("langsung terbuka tanpa PIN/sidik jari. ")
+                    + t("Sesudah layar dimatikan, PIN diminta lagi. ")
+                    + t("Default: sampai layar dimatikan."),
                     13, MUTED, false));
             for (int option : LockPolicy.OPTIONS) {
                 boolean selected = option == lockDelayMinutes();
@@ -6632,6 +6754,7 @@ public class MainActivity extends Activity {
                     try { data.put("lockDelayMinutes", chosen); }
                     catch (Exception ignored) {}
                     save();
+                    if (unlocked) establishLockSession();
                     if (holder[0] != null) holder[0].dismiss();
                     dialogPrivasi();
                 });

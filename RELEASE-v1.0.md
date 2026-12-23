@@ -12,7 +12,7 @@ Saya menggunakan sedikit bantuan dari asisten saya untuk mengembangkan aplikasi 
 - Tahan lalu geser kiri transaksi untuk hapus, ada konfirmasi yakin hapus dan tombol Urungkan; titik Catatan transaksi/Tabungan bisa digeser.
 - Offline-first: catat manual tanpa internet kapan pun, sinkron online menyusul saat jaringan ada. Login email opsional; data tiap akun terpisah dan dijaga Row Level Security.
 - Hubungkan ke Muse pakai QR dari menu Asisten WhatsApp, jadi transaksi bisa dicatat lewat chat lalu muncul di HP. Token QR itu rahasia seperti password — hanya kirim ke Muse kamu sendiri.
-- Kunci PIN/sidik jari seperti WhatsApp: keluar atau menutup aplikasi selagi layar menyala tetap terbuka sesuai jeda pilihan; layar dimatikan, HP restart, atau jeda lewat mengunci lagi.
+- Kunci PIN/sidik jari: keluar atau menutup aplikasi selagi layar menyala tetap terbuka sesuai jeda pilihan; layar dimatikan, HP restart, atau jeda lewat mengunci lagi.
 - Bahasa Indonesia dan Rupiah (Rp), khusus untuk pengguna Indonesia.
 
 ## Cara install
