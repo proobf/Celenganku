@@ -1,6 +1,6 @@
 # Celenganku 1.0 🐷
 
-Tracker uang Android yang ringan buat HP lama — catat cepat, offline jalan, online nyambung. APK hanya sekitar 181 KB, Android 8.0 ke atas.
+Tracker uang Android yang ringan buat HP lama — catat cepat, offline jalan, online nyambung. APK hanya sekitar 185 KB, Android 8.0 ke atas.
 
 Saya menggunakan sedikit bantuan dari asisten saya untuk mengembangkan aplikasi ini, dan saya ingin memperingan pengguna agar perangkat tidak lemot dan lag. © 2026 Abin.
 
@@ -8,6 +8,7 @@ Saya menggunakan sedikit bantuan dari asisten saya untuk mengembangkan aplikasi 
 - Catat transaksi masuk/keluar, tabungan target, dan banyak akun (Tunai, BRI, ShopeePay, GoPay, SeaBank, Bank Jago, PayPal, bisa tambah sendiri).
 - Menu bawah: Beranda, Transaksi, +, Akun, Tabungan.
 - Pilihan cepat kategori dan akun di form transaksi, lengkap ikon; tambah kategori dan akun baru langsung dari form.
+- Tambah akun cepat: Tunai, BRI, BCA, Mandiri, BNI, BSI, ShopeePay, GoPay, DANA, OVO, SeaBank, Bank Jago, Jenius, blu, LinkAja, PayPal. Yang sudah ada tidak muncul lagi; yang dihapus muncul lagi di pilihan cepat. Hapus akun dengan konfirmasi saldo dan transaksi terkait.
 - Tahan lalu geser kiri transaksi untuk hapus, ada konfirmasi yakin hapus dan tombol Urungkan; titik Catatan transaksi/Tabungan bisa digeser.
 - Offline-first: catat manual tanpa internet kapan pun, sinkron online menyusul saat jaringan ada. Login email opsional; data tiap akun terpisah dan dijaga Row Level Security.
 - Hubungkan ke Muse pakai QR dari menu Asisten WhatsApp, jadi transaksi bisa dicatat lewat chat lalu muncul di HP. Token QR itu rahasia seperti password — hanya kirim ke Muse kamu sendiri.

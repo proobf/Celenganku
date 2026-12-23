@@ -4,13 +4,13 @@
 
 ![Versi](https://img.shields.io/badge/versi-1.0-blue)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-green)
-![Ukuran APK](https://img.shields.io/badge/APK-~181_KB-orange)
+![Ukuran APK](https://img.shields.io/badge/APK-~185_KB-orange)
 ![Lisensi](https://img.shields.io/badge/lisensi-MIT-yellow)
 
 **Celenganku** adalah aplikasi pencatat pemasukan, pengeluaran, saldo
 akun, dan target tabungan untuk Android. Dibuat native dengan Java dan
 hanya framework Android — tanpa library tambahan — supaya tetap ringan
-di HP lama, termasuk Android 10. Ukuran APK-nya hanya sekitar 181 KB.
+di HP lama, termasuk Android 10. Ukuran APK-nya hanya sekitar 185 KB.
 
 Banyak aplikasi keuangan terasa berat, ramai, dan memaksa pengguna
 selalu online. Celenganku mengambil jalan sebaliknya: **offline-first**.
@@ -28,7 +28,7 @@ muncul di aplikasi dan saldo ikut berubah.
 
 ## Kenapa Celenganku?
 
-- **Ringan beneran** — APK ~181 KB, native Java, tanpa library berat,
+- **Ringan beneran** — APK ~185 KB, native Java, tanpa library berat,
   animasi pembuka logo koin Rp zoom, goyang/getar, koin uang keluar
   menyebar lalu fade ke background tema pengguna, sekitar 1,2 detik
   (ketuk untuk melewati, reduced motion hanya fade kecil).
@@ -192,6 +192,13 @@ clipboard juga tetap rahasia.
   resmi), bisa tambah bank/e-wallet sendiri dengan saldo awal, tap
   buat menyaring transaksi, tahan buat ubah saldo awal. Tab bawah
   **Akun** dan menu **Kelola akun** adalah daftar yang sama.
+  Tambah akun punya pilihan cepat Tunai, BRI, BCA, Mandiri, BNI, BSI,
+  ShopeePay, GoPay, DANA, OVO, SeaBank, Bank Jago, Jenius, blu,
+  LinkAja, dan PayPal. Akun yang sudah ada tidak ditampilkan lagi di
+  pilihan cepat; kalau akun itu dihapus, pilihan cepatnya muncul lagi.
+  Semua akun dan Tabungan adalah menu tetap. Hapus akun ada tombolnya
+  di Kelola akun, dengan konfirmasi saldo, jumlah transaksi, dan
+  dampaknya ke total uang; akun lain tetap aman.
 - Catat transaksi masuk/keluar: nominal (+ tombol cepat 000/0000),
   catatan, kategori dan akun dipilih lewat pilihan cepat berikon.
   Di pilihan cepat ada **Tambah kategori** dan **Tambah akun**; yang

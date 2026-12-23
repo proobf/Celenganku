@@ -163,6 +163,13 @@ public class MainActivity extends Activity {
 
     static final String[] DEFAULT_ACCOUNTS =
             {"Tunai", "BRI", "ShopeePay", "GoPay", "SeaBank", "Bank Jago", "PayPal"};
+    // Pilihan cepat Tambah akun. Semua akun dan Tabungan adalah menu
+    // tetap, jadi tidak ditawarkan sebagai akun baru. Akun yang sudah
+    // ada disembunyikan; akun yang dihapus muncul lagi.
+    static final String[] QUICK_ACCOUNTS =
+            {"Tunai", "BRI", "BCA", "Mandiri", "BNI", "BSI",
+             "ShopeePay", "GoPay", "DANA", "OVO", "SeaBank",
+             "Bank Jago", "Jenius", "blu", "LinkAja", "PayPal"};
     static final String[] CATEGORIES =
             {"Makan", "Jajan", "Transport", "Belanja", "Kuliah", "Pulsa", "Internet",
              "Laundry", "Barbershop", "Kesehatan", "Hiburan", "Game", "Langganan",
@@ -1312,7 +1319,8 @@ public class MainActivity extends Activity {
         if (n.contains("shopee") || n.contains("gopay") || n.contains("seabank")
                 || n.contains("jago") || n.contains("paypal")
                 || n.contains("dana") || n.contains("ovo")
-                || n.contains("linkaja") || n.contains("pay"))
+                || n.contains("linkaja") || n.contains("jenius")
+                || n.equals("blu") || n.contains("pay"))
             return "ic_ewallet";
         if (n.contains("bri") || n.contains("bca") || n.contains("mandiri")
                 || n.contains("bni") || n.contains("bsi") || n.contains("bank"))
@@ -4980,8 +4988,11 @@ public class MainActivity extends Activity {
 
     void dialogTambahAkun(final QuickPicker picker) {
         LinearLayout box = dialogBox();
-        box.addView(tv(t("Akun baru muncul di pilihan cepat dan ikut sinkron kalau kamu login online. Saldo akun lama tidak berubah."),
+        box.addView(tv(t("Pilih akun cepat di bawah atau tulis nama sendiri. Akun yang sudah ada tidak ditampilkan lagi. Saldo akun lama tidak berubah."),
                 13, MUTED, false));
+        LinearLayout quickBox = new LinearLayout(this);
+        quickBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(quickBox);
         LinearLayout preview = new LinearLayout(this);
         preview.setOrientation(LinearLayout.HORIZONTAL);
         preview.setGravity(Gravity.CENTER_VERTICAL);
@@ -5050,6 +5061,72 @@ public class MainActivity extends Activity {
         openingError.setVisibility(View.INVISIBLE);
         openingError.setMinimumHeight(dp(20));
         box.addView(openingError);
+        ArrayList<String> quickOptions = new ArrayList<>();
+        for (String q : QUICK_ACCOUNTS) {
+            boolean exists = false;
+            for (String existingName : accountNames())
+                if (q.equalsIgnoreCase(existingName)) exists = true;
+            if (!exists) quickOptions.add(q);
+        }
+        TextView quickLabel = tv(t("Pilihan cepat"), 12, MUTED, true);
+        quickLabel.setPadding(0, dp(12), 0, dp(4));
+        quickBox.addView(quickLabel);
+        if (quickOptions.isEmpty()) {
+            quickBox.addView(tv(t("Semua akun cepat sudah ada di daftarmu."),
+                    13, MUTED, false));
+        } else {
+            ArrayList<Button> quickButtons = new ArrayList<>();
+            Runnable paintQuick = () -> {
+                String chosen = name.getText().toString().trim();
+                for (Button b : quickButtons) {
+                    boolean sel = b.getText().toString().equalsIgnoreCase(chosen);
+                    b.setBackground(focusedBackground(ripple(sel
+                            ? round(PRIMARY, 16, 0)
+                            : round(CARD2, 16, BORDER), 16), 16));
+                    b.setTextColor(sel ? ON_PRIMARY : TEXT);
+                    b.setSelected(sel);
+                    b.setContentDescription(t("Pilih akun cepat ")
+                            + b.getText() + (sel ? t(", terpilih") : ""));
+                }
+            };
+            for (int i = 0; i < quickOptions.size(); i += 3) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                int count = Math.min(3, quickOptions.size() - i);
+                for (int j = 0; j < count; j++) {
+                    final String q = quickOptions.get(i + j);
+                    Button b = btn(q, CARD2, TEXT);
+                    b.setSingleLine(false);
+                    b.setGravity(Gravity.CENTER);
+                    b.setPadding(dp(6), dp(8), dp(6), dp(8));
+                    LinearLayout.LayoutParams blp =
+                            new LinearLayout.LayoutParams(0,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    blp.setMargins(j == 0 ? 0 : dp(6), dp(3), 0, dp(3));
+                    b.setLayoutParams(blp);
+                    b.setOnClickListener(v -> {
+                        name.setText(q);
+                        name.setSelection(q.length());
+                        paintQuick.run();
+                        opening.requestFocus();
+                        announce(t("Akun cepat ") + q + t(" terpilih"));
+                    });
+                    quickButtons.add(b);
+                    row.addView(b);
+                }
+                for (int j = count; j < 3; j++) {
+                    View spacer = new View(this);
+                    LinearLayout.LayoutParams slp =
+                            new LinearLayout.LayoutParams(0, dp(1), 1f);
+                    slp.setMargins(dp(6), 0, 0, 0);
+                    spacer.setLayoutParams(slp);
+                    row.addView(spacer);
+                }
+                quickBox.addView(row);
+            }
+            quickBox.setTag(paintQuick);
+            paintQuick.run();
+        }
         name.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a,
                     int b, int c) {}
@@ -5058,6 +5135,9 @@ public class MainActivity extends Activity {
                 String n = s.toString().trim();
                 previewName.setText(n.isEmpty() ? t("Akun baru") : n);
                 paintPreview.run();
+                Object paintQuick = quickBox.getTag();
+                if (paintQuick instanceof Runnable)
+                    ((Runnable) paintQuick).run();
                 nameError.setVisibility(View.INVISIBLE);
             }
             @Override public void afterTextChanged(Editable s) {}
@@ -5786,6 +5866,75 @@ public class MainActivity extends Activity {
         });
     }
 
+    void confirmDeleteAccount(String name, Runnable after) {
+        JSONArray acc = accounts();
+        if (acc.length() <= 1) {
+            toast(t("Minimal satu akun harus ada"));
+            return;
+        }
+        int txCount = 0, savingTxCount = 0;
+        JSONArray tx = txs();
+        for (int i = 0; i < tx.length(); i++) {
+            JSONObject tr = tx.optJSONObject(i);
+            if (tr != null && name.equals(tr.optString("account"))) {
+                txCount++;
+                if (!tr.optString("savingId", "").isEmpty()) savingTxCount++;
+            }
+        }
+        boolean quick = false;
+        for (String q : QUICK_ACCOUNTS)
+            if (q.equalsIgnoreCase(name)) quick = true;
+        String message = t("Saldo ") + name + t(" sekarang ")
+                + rp(balanceOf(name)) + t(".\n\n")
+                + (txCount == 0
+                    ? t("Tidak ada transaksi di akun ini. ")
+                    : txCount + t(" transaksi di akun ini ikut dihapus. "))
+                + t("Total uangmu berubah sebesar saldo akun ini. ")
+                + t("Akun lain dan transaksinya tetap aman. ")
+                + (savingTxCount > 0
+                    ? t("Uang terkumpul tabungan yang terhubung ke transaksi akun ini ikut disesuaikan. ")
+                    : "")
+                + t("Tidak bisa dikembalikan. ")
+                + (quick
+                    ? t("Sesudah dihapus, ") + name
+                      + t(" muncul lagi di pilihan cepat Tambah akun.")
+                    : t("Kamu bisa menambahkannya lagi lewat Tambah akun."));
+        markDestructive(dialogBuilder()
+                .setTitle(t("Hapus akun ") + name + "?")
+                .setMessage(message)
+                .setPositiveButton(t("Hapus akun ini"), (d, w) -> {
+                    String snapshot = snapshotData();
+                    JSONArray accountsNow = accounts();
+                    JSONArray txNow = txs();
+                    for (int i = accountsNow.length() - 1; i >= 0; i--) {
+                        JSONObject a = accountsNow.optJSONObject(i);
+                        if (a != null && name.equals(a.optString("name")))
+                            accountsNow.remove(i);
+                    }
+                    for (int i = txNow.length() - 1; i >= 0; i--) {
+                        JSONObject tr = txNow.optJSONObject(i);
+                        if (tr != null && name.equals(tr.optString("account"))) {
+                            adjustSaving(tr.optString("savingId", ""),
+                                    -savingDelta(tr.optString("kind"),
+                                            tr.optLong("amount")));
+                            txNow.remove(i);
+                        }
+                    }
+                    if (name.equals(selectedAccount))
+                        selectedAccount = "Semua akun";
+                    if (!save()) {
+                        restoreData(snapshot);
+                        render();
+                        return;
+                    }
+                    render();
+                    toast(t("Akun ") + name + t(" dihapus"));
+                    announce(t("Akun ") + name + t(" dihapus"));
+                    if (after != null) after.run();
+                })
+                .setNegativeButton(t("Batal"), null).show());
+    }
+
     void dialogSaldoAwal(String name) {
         LinearLayout box = dialogBox();
         box.addView(tv(t("Saldo awal ") + name + t(" (sebelum transaksi tercatat). ") +
@@ -5806,7 +5955,7 @@ public class MainActivity extends Activity {
                 .setTitle(name)
                 .setView(box)
                 .setPositiveButton(t("Simpan"), null)
-                .setNeutralButton(t("Hapus akun"), null)
+                .setNeutralButton(t("Hapus akun ini"), null)
                 .setNegativeButton(t("Batal"), null)
                 .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -5821,62 +5970,57 @@ public class MainActivity extends Activity {
             }
             save(); render(); dialog.dismiss();
         });
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-            if (acc.length() <= 1) { toast(t("Minimal satu akun harus ada")); return; }
-            int txCount = 0;
-            JSONArray tx = txs();
-            for (int i = 0; i < tx.length(); i++) {
-                JSONObject t = tx.optJSONObject(i);
-                if (t != null && name.equals(t.optString("account"))) txCount++;
-            }
-            markDestructive(dialogBuilder()
-                    .setTitle(t("Hapus akun ") + name + "?")
-                    .setMessage(txCount == 0
-                            ? t("Akun ini dihapus dari daftar.")
-                            : txCount + t(" transaksi di akun ini ikut dihapus. Tidak bisa dikembalikan."))
-                    .setPositiveButton(t("Hapus akun"), (d, w) -> {
-                        for (int i = acc.length() - 1; i >= 0; i--) {
-                            JSONObject a = acc.optJSONObject(i);
-                            if (a != null && name.equals(a.optString("name"))) acc.remove(i);
-                        }
-                        for (int i = tx.length() - 1; i >= 0; i--) {
-                            JSONObject t = tx.optJSONObject(i);
-                            if (t != null && name.equals(t.optString("account"))) {
-                                adjustSaving(t.optString("savingId", ""), -savingDelta(t.optString("kind"), t.optLong("amount")));
-                                tx.remove(i);
-                            }
-                        }
-                        if (name.equals(selectedAccount)) selectedAccount = "Semua akun";
-                        save(); render(); dialog.dismiss();
-                    })
-                    .setNegativeButton(t("Batal"), null).show());
-        });
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
+                confirmDeleteAccount(name, () -> dialog.dismiss()));
     }
 
     void dialogAkun() {
         LinearLayout box = dialogBox();
-        box.addView(tv(t("Tap nama akun buat ubah saldo awal atau hapus akun."), 13, MUTED, false));
+        box.addView(tv(t("Tap nama akun buat ubah saldo awal. Tombol Hapus di kanan buat menghapus akun. Semua akun dan Tabungan adalah menu tetap."),
+                13, MUTED, false));
         JSONArray acc = accounts();
         AlertDialog[] holder = new AlertDialog[1];
         for (int i = 0; i < acc.length(); i++) {
             JSONObject a = acc.optJSONObject(i);
             if (a == null) continue;
             String name = a.optString("name");
-            TextView item = menuItem(labelAccount(name) + " — "
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView item = menuItem(labelAccount(name) + "\n"
                     + rp(balanceOf(name)), v -> {
                 if (holder[0] != null) holder[0].dismiss();
                 dialogSaldoAwal(name);
             });
-            item.setMinimumHeight(dp(48));
-            box.addView(item);
+            item.setMinimumHeight(dp(52));
+            item.setContentDescription(t("Akun ") + name
+                    + t(", saldo ") + rp(balanceOf(name))
+                    + t(". Tap untuk ubah saldo awal"));
+            row.addView(item, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Button delete = btn(t("Hapus"), CARD2, RED);
+            delete.setContentDescription(t("Hapus akun ") + name);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+            dlp.setMargins(dp(8), 0, 0, 0);
+            delete.setLayoutParams(dlp);
+            delete.setOnClickListener(v -> confirmDeleteAccount(name, () -> {
+                if (holder[0] != null) holder[0].dismiss();
+                dialogAkun();
+            }));
+            row.addView(delete);
+            box.addView(row);
         }
-        // Tambah akun satu jalur dengan pilihan cepat: form yang
-        // sama, termasuk saldo awal.
+        Button add = fullButton(t("Tambah akun"), BLUE, Color.WHITE, 14);
+        add.setContentDescription(t("Tambah akun baru"));
+        box.addView(add);
+        add.setOnClickListener(v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            dialogTambahAkun(null);
+        });
         holder[0] = dialogBuilder()
                 .setTitle(t("Kelola akun"))
                 .setView(box)
-                .setPositiveButton(t("Tambah akun"), (d, w) ->
-                        dialogTambahAkun(null))
                 .setNegativeButton(t("Tutup"), null)
                 .show();
     }
